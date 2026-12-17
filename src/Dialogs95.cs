@@ -411,18 +411,20 @@ namespace Retro95
             int pw = tabs.Width - Look.P(40);
             var classicFont = new CheckBox { Text = "Use the classic &MS Sans Serif bitmap font (no smoothing)", Font = Look.UI, Checked = Prefs.Get("ClassicFont", true), Location = new Point(Look.P(12), Look.P(12)), AutoSize = true, Enabled = Native.IsWindows };
             page3.Controls.Add(classicFont);
+            var classicButtons = new CheckBox { Text = "Put 1995 &close, minimize and maximize buttons on all apps", Font = Look.UI, Checked = Prefs.Get("ClassicButtons", true), Location = new Point(Look.P(12), Look.P(68)), AutoSize = true, Enabled = Native.IsWindows };
+            page3.Controls.Add(classicButtons);
             page3.Controls.Add(new Label { Text = Text95.HasRaster || !Native.IsWindows ? "Windows draws Retro95's text in the original 1995 font. Open windows change when you open them again."
                 : "MS Sans Serif isn't installed, so Retro95 uses Microsoft Sans Serif without smoothing.", Font = Look.UI, Location = new Point(Look.P(28), Look.P(34)), Size = new Size(pw - Look.P(16), Look.P(30)) });
-            page3.Controls.Add(new EtchLine { Location = new Point(Look.P(12), Look.P(72)), Width = pw });
-            page3.Controls.Add(new Label { Text = "Original icons\n\nRetro95 can't include Microsoft's icons, but it can use the ones from your own copy of Windows 95. Copy SHELL32.DLL, EXPLORER.EXE, NOTEPAD.EXE and the .CPL files (or the whole WINDOWS folder) into this folder. A picture named like an icon (logo.png, folder.ico, banner.png) replaces just that one.", Font = Look.UI, Location = new Point(Look.P(12), Look.P(80)), Size = new Size(pw, Look.P(112)) });
-            var iconDir = new TextBox { Text = Classic.Folder, Font = Look.UI, Location = new Point(Look.P(12), Look.P(196)), Width = pw - Look.P(82) };
+            page3.Controls.Add(new EtchLine { Location = new Point(Look.P(12), Look.P(96)), Width = pw });
+            page3.Controls.Add(new Label { Text = "Original icons\n\nRetro95 can't include Microsoft's icons, but it can use the ones from your own copy of Windows 95. Copy SHELL32.DLL, EXPLORER.EXE, NOTEPAD.EXE and the .CPL files (or the whole WINDOWS folder) into this folder. A picture named like an icon (logo.png, folder.ico, banner.png) replaces just that one.", Font = Look.UI, Location = new Point(Look.P(12), Look.P(104)), Size = new Size(pw, Look.P(112)) });
+            var iconDir = new TextBox { Text = Classic.Folder, Font = Look.UI, Location = new Point(Look.P(12), Look.P(220)), Width = pw - Look.P(82) };
             page3.Controls.Add(iconDir);
             page3.Controls.Add(new Button95("&Browse...", delegate
             {
                 using (var fb = new FolderBrowserDialog { SelectedPath = iconDir.Text, Description = "Choose the folder with your Windows 95 files or icons." })
                     if (fb.ShowDialog(f) == DialogResult.OK) iconDir.Text = fb.SelectedPath;
-            }) { Location = new Point(Look.P(12) + pw - Look.P(75), Look.P(194)) });
-            var found = new Label { Text = "", Font = Look.UI, Location = new Point(Look.P(12), Look.P(224)), Size = new Size(pw, Look.P(30)) };
+            }) { Location = new Point(Look.P(12) + pw - Look.P(75), Look.P(218)) });
+            var found = new Label { Text = "", Font = Look.UI, Location = new Point(Look.P(12), Look.P(248)), Size = new Size(pw, Look.P(30)) };
             Action check = delegate
             {
                 string old = Prefs.Get("IconFolder", "");
@@ -435,13 +437,14 @@ namespace Retro95
             page3.Controls.Add(new Button95("&Open Folder", delegate
             {
                 try { Directory.CreateDirectory(iconDir.Text); Shell.OpenExplorer(iconDir.Text, false); } catch (Exception ex) { Message(f, ex.Message, "Taskbar Properties", "error"); }
-            }) { Location = new Point(Look.P(12), Look.P(256)) });
-            page3.Controls.Add(new Button95("&Check", delegate { check(); }) { Location = new Point(Look.P(93), Look.P(256)) });
+            }) { Location = new Point(Look.P(12), Look.P(280)) });
+            page3.Controls.Add(new Button95("&Check", delegate { check(); }) { Location = new Point(Look.P(93), Look.P(280)) });
             check();
 
             Action apply = delegate
             {
                 Prefs.Set("ClassicFont", classicFont.Checked);
+                Prefs.Set("ClassicButtons", classicButtons.Checked);
                 Prefs.Set("IconFolder", iconDir.Text.Trim() == Classic.DefaultFolder ? "" : iconDir.Text.Trim());
                 Icons.Reset();
                 foreach (var kv in boxes) Prefs.Set(kv.Key, kv.Value.Checked);

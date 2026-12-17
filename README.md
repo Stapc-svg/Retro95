@@ -25,6 +25,7 @@ its own.
 - Right-click the taskbar for Cascade, Tile, Minimize All, Task Manager and Properties.
   You can auto-hide the taskbar
 - Optional start-up sound and gradient title bars
+- 1995 close, minimize and maximize buttons on every other app's window too (Chrome, Word, Settings…). Retro95 lays its own buttons over the Windows 11 ones and sends the app the same commands. Dragging the rest of that strip moves the window, double-clicking it maximizes, and right-clicking opens the window menu. Apps running as administrator and full-screen games keep their own buttons. You can turn this off in *Taskbar Properties → Classic Look*
 - The original MS Sans Serif bitmap font, and the original icons if you add your own Windows 95 files (see below)
 
 **Apps** (each opens in its own window with a classic frame)

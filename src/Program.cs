@@ -111,6 +111,7 @@ namespace Retro95
         EventWaitHandle reloadSignal;
         volatile bool closing;
         readonly Control invoker;
+        CaptionButtons captions;
 
         public bool StartMenuOpen { get { return startOpen; } }
 
@@ -127,6 +128,7 @@ namespace Retro95
             keepHidden.Tick += delegate { if (Prefs.Get("ReplaceTaskbar", true) && !peeking) HideWindowsTaskbar(); };
             keepHidden.Start();
             if (Prefs.Get("WinKey", true)) InstallHook();
+            UpdateCaptions();
 
             reloadSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Retro95_Reload_" + Program.User);
             reloadThread = new Thread(delegate ()
@@ -159,6 +161,7 @@ namespace Retro95
             if (Prefs.Get("ReplaceTaskbar", true)) HideWindowsTaskbar(); else ShowWindowsTaskbar();
             if (Prefs.Get("WinKey", true)) InstallHook(); else RemoveHook();
             Bar.Reload();
+            UpdateCaptions();
             foreach (Form f in Application.OpenForms) f.Invalidate(true);
         }
         public static void SignalReload()
@@ -342,12 +345,25 @@ namespace Retro95
         }
 
         bool cleaned;
+        /// <summary>1995 buttons on other apps' windows (Taskbar Properties > Classic Look).</summary>
+        void UpdateCaptions()
+        {
+            bool want = Native.IsWindows && Prefs.Get("ClassicButtons", true);
+            try
+            {
+                if (want && captions == null) captions = new CaptionButtons(this, invoker);
+                else if (!want && captions != null) { captions.Dispose(); captions = null; }
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+
         public void Cleanup()
         {
             if (cleaned) return;
             cleaned = true;
             closing = true;
             RemoveHook();
+            try { if (captions != null) { captions.Dispose(); captions = null; } } catch { }
             try { if (Bar != null) Bar.RemoveAppBar(); } catch { }
             RestoreWindowsTaskbar();
         }

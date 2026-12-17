@@ -158,18 +158,30 @@ namespace Retro95
         {
             var r = ButtonRect(which);
             if (r.IsEmpty) return;
-            bool pressed = down == which && downInside;
+            PaintCaptionButton(g, r, which, down == which && downInside, WindowState == FormWindowState.Maximized, true);
+        }
+
+        /// <summary>One 1995 caption button: 0 minimize, 1 maximize/restore, 2 close, 3 help.</summary>
+        public static void PaintCaptionButton(Graphics g, Rectangle r, int which, bool pressed, bool maximized, bool enabled)
+        {
             using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
+            if (!enabled) pressed = false;
             if (pressed) Look.Pressed(g, r); else Look.Raised(g, r);
-            int s = Look.S, o = pressed ? s : 0;
+            if (enabled) Glyph(g, r, which, pressed, maximized, Color.Black, 0);
+            else { Glyph(g, r, which, false, maximized, Color.White, Look.S); Glyph(g, r, which, false, maximized, Look.Shadow, 0); }
+        }
+
+        static void Glyph(Graphics g, Rectangle r, int which, bool pressed, bool maximized, Color color, int shift)
+        {
+            int s = Look.S, o = (pressed ? s : 0) + shift;
             int cx = r.X + r.Width / 2 - s + o, cy = r.Y + r.Height / 2 - s + o;
-            using (var k = new SolidBrush(Color.Black))
+            using (var k = new SolidBrush(color))
             {
                 switch (which)
                 {
                     case 0: g.FillRectangle(k, cx - 3 * s, cy + 3 * s, 6 * s, 2 * s); break;
                     case 1:
-                        if (WindowState == FormWindowState.Maximized)
+                        if (maximized)
                         {
                             g.FillRectangle(k, cx - 2 * s, cy - 4 * s, 6 * s, s); g.FillRectangle(k, cx - 2 * s, cy - 4 * s, s, 2 * s);
                             g.FillRectangle(k, cx + 3 * s, cy - 4 * s, s, 5 * s); g.FillRectangle(k, cx + 2 * s, cy, s, s);
@@ -193,7 +205,7 @@ namespace Retro95
                         break;
                     case 3:
                         using (var f = Look.MakeFont("Microsoft Sans Serif", 11, FontStyle.Bold))
-                            Look.Text(g, "?", f, Color.Black, new Rectangle(r.X + o, r.Y + o, r.Width, r.Height), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                            Look.Text(g, "?", f, color, new Rectangle(r.X + o, r.Y + o, r.Width, r.Height), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                         break;
                 }
             }
