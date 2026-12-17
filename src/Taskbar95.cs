@@ -97,11 +97,38 @@ namespace Retro95
             Native.SHAppBarMessage(Native.ABM_QUERYPOS, ref abd);
             abd.rc.Top = abd.rc.Bottom - reserve;
             Native.SHAppBarMessage(Native.ABM_SETPOS, ref abd);
-            // make sure the work area really ends at our bar (Windows 11 sometimes keeps its own taskbar's space)
-            var wa = new Native.RECT { Left = sb.Left, Top = sb.Top, Right = sb.Right, Bottom = sb.Bottom - reserve };
-            Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref wa, Native.SPIF_SENDCHANGE);
+            lastSetPos = DateTime.Now;
+            FixWorkArea(sb, reserve);
             PlaceOnScreen();
         }
+        DateTime lastSetPos = DateTime.MinValue, lastWorkFix = DateTime.MinValue;
+        readonly List<DateTime> workFixes = new List<DateTime>();
+
+        /// <summary>Makes the work area end at our bar if Windows left it somewhere else, but never fights:
+        /// at most once every few seconds, and not at all after a few tries in a row (that would make windows jump).</summary>
+        void FixWorkArea(Rectangle sb, int reserve)
+        {
+            var r = new Native.RECT();
+            IntPtr p = Marshal.AllocHGlobal(Marshal.SizeOf(r));
+            try
+            {
+                Marshal.StructureToPtr(r, p, false);
+                if (!Native.SystemParametersInfo(Native.SPI_GETWORKAREA, 0, p, 0)) return;
+                r = (Native.RECT)Marshal.PtrToStructure(p, typeof(Native.RECT));
+            }
+            finally { Marshal.FreeHGlobal(p); }
+            int want = sb.Bottom - reserve;
+            if (r.Bottom == want && r.Top == sb.Top && r.Left == sb.Left && r.Right == sb.Right) return;
+            if ((DateTime.Now - lastWorkFix).TotalSeconds < 5) return;
+            workFixes.RemoveAll(t => (DateTime.Now - t).TotalSeconds > 60);
+            if (workFixes.Count >= 3) return;   // Windows keeps changing it back: leave it alone
+            workFixes.Add(DateTime.Now);
+            lastWorkFix = DateTime.Now;
+            Program.Log("Work area was " + r.ToRect() + "; setting its bottom to " + want);
+            var wa = new Native.RECT { Left = sb.Left, Top = sb.Top, Right = sb.Right, Bottom = want };
+            Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref wa, Native.SPIF_SENDCHANGE);
+        }
+
         public void RemoveAppBar()
         {
             if (!appBar) return;
@@ -118,7 +145,12 @@ namespace Retro95
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = (IntPtr)Native.MA_NOACTIVATE; return; }
-            if (callbackMsg != 0 && m.Msg == callbackMsg && m.WParam.ToInt32() == Native.ABN_POSCHANGED) { SetAppBarPos(); return; }
+            if (callbackMsg != 0 && m.Msg == callbackMsg && m.WParam.ToInt32() == Native.ABN_POSCHANGED)
+            {
+                // our own changes come back as this notice too: answering those would start a loop
+                if ((DateTime.Now - lastSetPos).TotalSeconds > 1) BeginInvoke((MethodInvoker)SetAppBarPos);
+                return;
+            }
             if (m.Msg == 0x7E /* WM_DISPLAYCHANGE */) BeginInvoke((MethodInvoker)SetAppBarPos);
             base.WndProc(ref m);
         }

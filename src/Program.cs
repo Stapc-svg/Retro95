@@ -152,6 +152,9 @@ namespace Retro95
             reloadThread.Start();
 
             try { Directory.CreateDirectory(Classic.DefaultFolder); } catch { }
+            var diag = new System.Windows.Forms.Timer { Interval = 4000 };
+            diag.Tick += delegate { diag.Stop(); diag.Dispose(); LogState(); };
+            diag.Start();
             SystemEvents.SessionEnding += delegate { Cleanup(); };
             if (Prefs.Get("Sound", true)) Chime.Play();
             if (!Prefs.Get("Welcomed", false)) { Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); }); }
@@ -174,6 +177,23 @@ namespace Retro95
             UpdateCaptions();
             foreach (Form f in Application.OpenForms) f.Invalidate(true);
         }
+        /// <summary>Notes in log.txt where the taskbar and desktop are, so a problem on someone's PC can be understood.</summary>
+        void LogState()
+        {
+            try
+            {
+                var sb = Screen.PrimaryScreen.Bounds;
+                var sbText = string.Format("screen {0}, work area {1}, scale {2}, Retro95 {3}, Windows {4}",
+                    sb, Screen.PrimaryScreen.WorkingArea, Look.S, Application.ProductVersion, Environment.OSVersion.Version);
+                Program.Log(sbText);
+                if (Bar != null && Bar.IsHandleCreated)
+                    Program.Log(string.Format("taskbar {0}, visible {1}, cloaked {2}", Bar.Bounds, Native.IsWindowVisible(Bar.Handle), Native.IsCloaked(Bar.Handle)));
+                if (Desk != null && !Desk.IsDisposed && Desk.IsHandleCreated)
+                    Program.Log(string.Format("desktop {0}, visible {1}, cloaked {2}", Desk.Bounds, Native.IsWindowVisible(Desk.Handle), Native.IsCloaked(Desk.Handle)));
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+
         public static void SignalReload()
         {
             try { using (var e = EventWaitHandle.OpenExisting("Retro95_Reload_" + Program.User)) e.Set(); } catch { }
@@ -329,8 +349,43 @@ namespace Retro95
                 finally { Marshal.FreeHGlobal(p); }
                 try { Prefs.Set("SavedWorkArea", savedWorkArea.Value.Left + "," + savedWorkArea.Value.Top + "," + savedWorkArea.Value.Right + "," + savedWorkArea.Value.Bottom); } catch { }
             }
+            WindowsTaskbarAutoHide(true);
             foreach (var h in Native.WindowsOfClass("Shell_TrayWnd")) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_HIDE);
             foreach (var h in Native.WindowsOfClass("Shell_SecondaryTrayWnd")) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_HIDE);
+        }
+
+        const int ABM_GETSTATE = 4, ABM_SETSTATE = 10, ABS_AUTOHIDE = 1;
+        /// <summary>A hidden Windows taskbar still keeps its strip of the screen, and Windows hands it back every time
+        /// anything changes, which made maximized windows jump between two sizes. Set to auto-hide, it keeps no space.
+        /// Its own setting is saved and put back when Retro95 gives Windows its taskbar back.</summary>
+        static void WindowsTaskbarAutoHide(bool on)
+        {
+            try
+            {
+                foreach (var h in Native.WindowsOfClass("Shell_TrayWnd"))
+                {
+                    var abd = new Native.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Native.APPBARDATA)), hWnd = h };
+                    int state = Native.SHAppBarMessage(ABM_GETSTATE, ref abd).ToInt32();
+                    if (on)
+                    {
+                        if ((state & ABS_AUTOHIDE) != 0) continue;
+                        if (Prefs.Get("WindowsTaskbarState", "") == "") Prefs.Set("WindowsTaskbarState", state.ToString());
+                        abd.lParam = new IntPtr(state | ABS_AUTOHIDE);
+                        Native.SHAppBarMessage(ABM_SETSTATE, ref abd);
+                        Program.Log("Set the Windows taskbar to auto-hide (it was " + state + ")");
+                    }
+                    else
+                    {
+                        int saved;
+                        if (!int.TryParse(Prefs.Get("WindowsTaskbarState", ""), out saved)) continue;
+                        abd.lParam = new IntPtr(saved);
+                        Native.SHAppBarMessage(ABM_SETSTATE, ref abd);
+                        Prefs.Set("WindowsTaskbarState", "");
+                        Program.Log("Put the Windows taskbar's own setting back (" + saved + ")");
+                    }
+                }
+            }
+            catch (Exception ex) { Program.Log(ex); }
         }
         static void ShowWindowsTaskbar()
         {
@@ -344,6 +399,7 @@ namespace Retro95
             if (!Native.IsWindows) return;
             try
             {
+                WindowsTaskbarAutoHide(false);
                 ShowWindowsTaskbar();
                 Native.RECT r;
                 if (savedWorkArea != null) r = savedWorkArea.Value;
