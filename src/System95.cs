@@ -483,9 +483,11 @@ namespace Retro95
             var mem = new MEMORYSTATUSEX();
             try { GlobalMemoryStatusEx(mem); } catch { }
             string os = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName") ?? "Microsoft Windows";
-            if (Environment.OSVersion.Version.Build >= 22000) os = os.Replace("Windows 10", "Windows 11");
             string ver = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") ?? "";
             string build = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild") ?? Environment.OSVersion.Version.Build.ToString();
+            // Windows 11 still calls itself "Windows 10" in ProductName; its build number tells them apart
+            // (Environment.OSVersion can't: .NET Framework reports an old version to programs without a manifest)
+            int buildNo; if (int.TryParse(build, out buildNo) && buildNo >= 22000) os = os.Replace("Windows 10", "Windows 11");
             string owner = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "RegisteredOwner") ?? Environment.UserName;
             string cpu = Reg(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") ?? "Unknown processor";
             var lines = new[]

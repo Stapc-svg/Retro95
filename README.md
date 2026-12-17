@@ -4,7 +4,19 @@ Retro95 turns Windows 11 back into a mid-90s desktop. It hides the Windows 11
 taskbar and puts a classic grey taskbar, Start button and desktop in its
 place, along with its own versions of the apps you'd expect from that era.
 
-![Retro95 desktop with the Start menu and Control Panel](docs/shell.png)
+![Retro95 running on Windows 11: the 1995 desktop and taskbar](docs/windows11/desktop.jpg)
+
+<p>
+<img src="docs/windows11/apps.jpg" width="49%" alt="Retro95's programs on Windows 11: Mines, Volume Control, Control Panel, System Properties, Screenshot, Calculator and Paint">
+<img src="docs/windows11/iexplore.jpg" width="49%" alt="Retro95's Internet Explorer showing Google from 1998">
+</p>
+<p>
+<img src="docs/windows11/explorer.jpg" width="49%" alt="My Computer, and Windows 11's own About Windows box with a 1995 frame and title bar">
+<img src="docs/shell.png" width="49%" alt="Retro95 desktop with the Start menu and Control Panel">
+</p>
+
+*Real screenshots on Windows 11. Retro95's programs; Internet Explorer; My Computer next to a Windows 11 window
+wearing the 1995 frame and title bar. The owner's own files and programs are blurred.*
 
 ## What's included
 
@@ -33,7 +45,7 @@ place, along with its own versions of the apps you'd expect from that era.
   Retro95's 1995 Explorer. Everything else stays 1995
 - Start menu with Programs (your real Start Menu shortcuts with their own icons; a folder holding a single
   program shows as that program, plus *Windows Apps* for Store apps), Documents (recent files), Settings,
-  Find, Help, Run, Close Shell (quit Retro95 and get the Windows 11 taskbar back) and Shut Down. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel. Right-click any program in the Start menu (or a file in Explorer) and choose *Pin to Start menu* to put it at the top of the Start menu. The Programs menu is read in the background, so it opens at once
+  Find, Help (the Retro95 Tour, Help Topics, About), Run, Close Shell (quit Retro95 and get the Windows 11 taskbar back) and Shut Down. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel. Right-click any program in the Start menu (or a file in Explorer) and choose *Pin to Start menu* to put it at the top of the Start menu. The Programs menu is read in the background, so it opens at once
 - A tour for new users (opens the first time Retro95 starts, and from *Start → Help → Retro95 Tour*): one page
   for each part of the shell, with a little picture, a blinking red frame around the real Start button, taskbar,
   tray or desktop icons, and a *Show Me* button
@@ -149,8 +161,9 @@ running `./build.sh`, and run the self-tests with `tests/run.sh`.
 | Command | What it does |
 |---|---|
 | `Retro95.exe` | Starts the shell and hides the Windows 11 taskbar |
-| `Retro95.exe --app explorer [folder]` | Opens one app without the shell. You can also use `notepad`, `write`, `paint`, `calc`, `mines`, `run`, `find` or `display` |
+| `Retro95.exe --app explorer [folder]` | Opens one app without the shell. You can also use `iexplore`, `notepad`, `write`, `paint`, `calc`, `mines`, `snapshot`, `volume`, `system`, `datetime`, `closeprogram`, `run`, `find` or `display` |
 | `Retro95.exe C:\some\folder` | Opens a folder in Retro95 Explorer |
+| `Retro95.exe https://example.com` | Opens a web page (or a `.url` / `.htm` file) in Internet Explorer |
 | `Retro95.exe --restore` | Brings the Windows 11 taskbar back if anything goes wrong |
 
 To start it at sign-in, turn on **Start Retro95 when I sign in to Windows** in *Taskbar Properties*.
@@ -159,7 +172,7 @@ To start it at sign-in, turn on **Start Retro95 when I sign in to Windows** in *
 
 - Press **Ctrl+Alt+Shift+R** at any time. Retro95 quits and the normal taskbar comes back, even if Retro95's
   own taskbar can't be seen.
-- **Start → Shut Down → Return to Windows 11** closes Retro95 and brings the normal
+- **Start → Close Shell**, or **Start → Shut Down → Return to Windows 11**, closes Retro95 and brings the normal
   taskbar back.
 - The **◂** arrow left of the volume icon briefly shows the Windows 11 taskbar
   (useful for tray icons).
