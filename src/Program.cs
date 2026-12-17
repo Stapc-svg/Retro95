@@ -78,6 +78,11 @@ namespace Retro95
                 case "run": f = new RunDialog(); break;
                 case "find": f = new FindFiles(arg); break;
                 case "display": f = new DisplayProperties(); break;
+                case "snapshot": f = new SnapshotViewer(arg); break;
+                case "closeprogram": f = new CloseProgram(null); break;
+                case "datetime": f = new DateTimeProperties(); break;
+                case "volume": f = new VolumeControl(); break;
+                case "system": f = new SystemProperties(); break;
                 case "about": Dialogs.About(null); return 0;
                 default: Dialogs.Message(null, "Cannot find the program '" + name + "'.", "Retro95", "error"); return 1;
             }
@@ -128,10 +133,23 @@ namespace Retro95
         TrayHost tray;
 
         public bool StartMenuOpen { get { return startOpen; } }
+        /// <summary>The running shell, in the shell's own process (null in the processes of Explorer, Notepad...).</summary>
+        public static Shell Current;
+        CloseProgram closeProgram;
+
+        /// <summary>The 1995 Close Program box (Ctrl+Shift+Esc), one at a time.</summary>
+        public void ShowCloseProgram()
+        {
+            if (closeProgram != null && !closeProgram.IsDisposed) { closeProgram.Activate(); return; }
+            closeProgram = new CloseProgram(ShutDown);
+            closeProgram.Show();
+            Native.Activate(closeProgram.Handle);
+        }
         public TrayHost Tray { get { return tray; } }
 
         public Shell()
         {
+            Current = this;
             invoker = new Control();
             invoker.CreateControl();
             var h = invoker.Handle;
@@ -142,7 +160,7 @@ namespace Retro95
             Bar.Show();
             keepHidden.Tick += delegate { if (Prefs.Get("ReplaceTaskbar", true) && !peeking) HideWindowsTaskbar(); };
             keepHidden.Start();
-            if (Prefs.Get("WinKey", true)) InstallHook();
+            if (HookWanted) InstallHook();
             UpdateCaptions();
 
             reloadSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Retro95_Reload_" + Program.User);
@@ -178,7 +196,7 @@ namespace Retro95
             }
             else if (Desk != null && !Desk.IsDisposed) { Desk.Close(); Desk = null; }
             if (Prefs.Get("ReplaceTaskbar", true)) HideWindowsTaskbar(); else ShowWindowsTaskbar();
-            if (Prefs.Get("WinKey", true)) InstallHook(); else RemoveHook();
+            if (HookWanted) InstallHook(); else RemoveHook();
             Bar.Reload();
             UpdateCaptions();
             foreach (Form f in Application.OpenForms) f.Invalidate(true);
@@ -280,6 +298,19 @@ namespace Retro95
         }
 
         // ---- the Windows key opens our Start menu ----
+        /// <summary>The keyboard hook serves the Windows key, the screenshot keys and Ctrl+Shift+Esc.</summary>
+        bool HookWanted
+        {
+            get
+            {
+                winKey = Prefs.Get("WinKey", true);
+                shotKeys = Prefs.Get("ClassicScreenshot", true);
+                sysKeys = SystemApps.On;
+                return winKey || shotKeys || sysKeys;
+            }
+        }
+        bool winKey = true, shotKeys = true, sysKeys = true;
+
         void InstallHook()
         {
             if (hook != IntPtr.Zero || !Native.IsWindows) return;
@@ -307,7 +338,35 @@ namespace Retro95
                 bool down = msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN, up = msg == Native.WM_KEYUP || msg == Native.WM_SYSKEYUP;
                 bool isWin = k.vkCode == Native.VK_LWIN || k.vkCode == Native.VK_RWIN;
                 bool injected = (k.flags & 0x10) != 0;
-                if (!injected)
+                bool ctrl = Native.GetAsyncKeyState(0x11) < 0, alt = Native.GetAsyncKeyState(0x12) < 0, shift = Native.GetAsyncKeyState(0x10) < 0;
+                bool winHeld = Native.GetAsyncKeyState(0x5B) < 0 || Native.GetAsyncKeyState(0x5C) < 0;
+                if (!injected && shotKeys)
+                {
+                    // Print Screen: the whole screen; Alt+Print Screen: the active window
+                    if (k.vkCode == 0x2C)
+                    {
+                        if (down) { var mode = alt ? SnapMode.Window : SnapMode.Full; invoker.BeginInvoke((MethodInvoker)delegate { Snapshot.Take(mode, null); }); }
+                        if (winHeld) { winCombo = true; Mask(); }
+                        return (IntPtr)1;
+                    }
+                    // Windows+Shift+S: drag a box
+                    if (down && k.vkCode == 'S' && winHeld && shift)
+                    {
+                        winCombo = true; swallowedKey = 'S';
+                        Mask();
+                        invoker.BeginInvoke((MethodInvoker)delegate { Snapshot.Take(SnapMode.Region, null); });
+                        return (IntPtr)1;
+                    }
+                }
+                // Ctrl+Shift+Esc: the 1995 Close Program box
+                if (!injected && sysKeys && down && k.vkCode == 0x1B && ctrl && shift && !alt)
+                {
+                    swallowedKey = 0x1B;
+                    invoker.BeginInvoke((MethodInvoker)ShowCloseProgram);
+                    return (IntPtr)1;
+                }
+                if (!injected && up && k.vkCode == swallowedKey && swallowedKey != 0) { swallowedKey = 0; return (IntPtr)1; }
+                if (!injected && winKey)
                 {
                     if (isWin && down) { if (!winDown) { winDown = true; winCombo = false; } }
                     else if (isWin && up)
@@ -336,7 +395,6 @@ namespace Retro95
                             return (IntPtr)1;
                         }
                     }
-                    else if (up && k.vkCode == swallowedKey) { swallowedKey = 0; return (IntPtr)1; }
                 }
                 // Ctrl+Alt+Shift+R: the way out that always works, quit Retro95 and give Windows its taskbar back
                 if (!injected && down && k.vkCode == 'R' && Native.GetAsyncKeyState(0x11) < 0 && Native.GetAsyncKeyState(0x12) < 0 && Native.GetAsyncKeyState(0x10) < 0)
@@ -345,7 +403,7 @@ namespace Retro95
                     return (IntPtr)1;
                 }
                 // Ctrl+Esc also opens Start, like it always did
-                if (!injected && k.vkCode == 0x1B && down && (Control.ModifierKeys & Keys.Control) != 0 && (Control.ModifierKeys & (Keys.Alt | Keys.Shift)) == 0)
+                if (!injected && winKey && k.vkCode == 0x1B && down && (Control.ModifierKeys & Keys.Control) != 0 && (Control.ModifierKeys & (Keys.Alt | Keys.Shift)) == 0)
                 {
                     invoker.BeginInvoke((MethodInvoker)ShowStartMenu);
                     return (IntPtr)1;

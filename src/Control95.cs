@@ -80,7 +80,7 @@ namespace Retro95
             var bright = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, SmallChange = 5, LargeChange = 10, AutoSize = false, Location = new Point(Look.P(70), Look.P(52)), Size = new Size(w - Look.P(140), Look.P(28)), Enabled = false };
             sound.Controls.AddRange(new Control[] { Label("&Volume:", 10, 22, 58, 16), vol, mute, Label("Br&ightness:", 10, 58, 60, 16), bright });
             var mixer = new Button95("Mi&xer") { Location = new Point(w - Look.P(66), Look.P(54)), Width = Look.P(56) };
-            mixer.Click += delegate { Shell.Launch("sndvol.exe", ""); };
+            mixer.Click += delegate { f.Close(); if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); };
             sound.Controls.Add(mixer);
             float v; bool m;
             if (Audio.Get(out v, out m)) { vol.Value = (int)Math.Round(v * 100); mute.Checked = m; }

@@ -64,6 +64,12 @@ namespace Retro95
                 case "explorer": case "explorer.exe": if (args.Length == 0) { Shell.OpenExplorer(Shell.MyComputer, true); return true; } break;
                 case "control": case "control.exe": if (args.Length == 0) { Shell.OpenControlPanel(); return true; } break;
                 case "command": case "command.com": Shell.Launch("cmd.exe", args); return true;
+                case "mspaint": case "mspaint.exe": Shell.RunApp("paint", args); return true;
+                case "snapshot": case "snippingtool": case "snippingtool.exe": Shell.RunApp("snapshot", ""); return true;
+                case "taskmgr": case "taskmgr.exe": if (SystemApps.On) { SystemApps.Open("taskmgr"); return true; } break;
+                case "sndvol": case "sndvol.exe": case "sndvol32": case "sndvol32.exe": if (SystemApps.On) { Shell.RunApp("volume", ""); return true; } break;
+                case "timedate.cpl": if (SystemApps.On) { Shell.RunApp("datetime", ""); return true; } break;
+                case "sysdm.cpl": if (SystemApps.On) { Shell.RunApp("system", ""); return true; } break;
             }
             string expanded = Environment.ExpandEnvironmentVariables(text.Trim('"'));
             if (Directory.Exists(expanded)) { Shell.OpenExplorer(expanded, false); return true; }

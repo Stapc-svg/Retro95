@@ -38,6 +38,11 @@ namespace Retro95
                     main = Dialogs.TaskbarProperties(null);
                     after = delegate { foreach (Control c in main.Controls) { var tc = c as TabControl; if (tc != null) tc.SelectedIndex = tc.TabCount - 1; } };
                     break;
+                case "snapshot": main = new SnapshotViewer(Environment.GetEnvironmentVariable("RETRO95_IMG")); break;
+                case "datetime": main = new DateTimeProperties(); break;
+                case "volume": main = new VolumeControl(); break;
+                case "system": main = new SystemProperties(); break;
+                case "closeprogram": main = new CloseProgram(delegate { }); break;
                 case "center": ControlCenter.Toggle(null); main = Application.OpenForms[Application.OpenForms.Count - 1]; break;
                 case "balloon":
                     var host = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };

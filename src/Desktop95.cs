@@ -337,7 +337,7 @@ namespace Retro95
                 m.Items.Add(new ToolStripSeparator());
                 m.Items.Add(new ToolStripMenuItem("Map &Network Drive...", null, delegate { Shell.Launch("rundll32.exe", "shell32.dll,SHHelpShortcuts_RunDLL Connect"); }));
                 m.Items.Add(new ToolStripSeparator());
-                m.Items.Add(new ToolStripMenuItem("P&roperties", null, delegate { Shell.Launch("control.exe", "sysdm.cpl"); }));
+                m.Items.Add(new ToolStripMenuItem("P&roperties", null, delegate { if (SystemApps.On) Shell.RunApp("system", ""); else Shell.Launch("control.exe", "sysdm.cpl"); }));
                 m.Show(at);
             }
             else if (it.Path == Shell.RecycleBin)

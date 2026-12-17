@@ -293,6 +293,9 @@ namespace Retro95
         }
         public static void Run(string key)
         {
+            // Windows' own Notepad, Paint, Calculator, Snipping Tool... open as their Retro95 versions
+            if (key.StartsWith("app:") && SystemApps.Redirect(key.Substring(4))) return;
+            if (key.StartsWith("file:") && SystemApps.Redirect(key.Substring(5))) return;
             if (key.StartsWith("app:")) Shell.Launch("explorer.exe", "shell:AppsFolder\\" + key.Substring(4));
             else if (key.StartsWith("file:")) Shell.Launch(key.Substring(5), "");
         }

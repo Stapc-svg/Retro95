@@ -156,6 +156,8 @@ namespace Retro95
                 Small("Calculator", Icons.Get("calc", false), delegate { Shell.RunApp("calc", ""); }),
                 Small("Notepad", Icons.Get("notepad", false), delegate { Shell.RunApp("notepad", ""); }),
                 Small("Paint", Icons.Get("paint", false), delegate { Shell.RunApp("paint", ""); }),
+                Small("Screenshot", Icons.Get("image", false), delegate { Shell.RunApp("snapshot", ""); }),
+                Small("Volume Control", Icons.Get("sound", false), delegate { Shell.RunApp("volume", ""); }),
                 Small("Write", Icons.Get("write", false), delegate { Shell.RunApp("write", ""); }),
             });
             var games = Folder("Games", "programs");
@@ -165,6 +167,8 @@ namespace Retro95
                 Small("Disk Cleanup", Icons.Get("drive", false), delegate { Shell.Launch("cleanmgr.exe", ""); }),
                 Small("Character Map", Icons.Get("fonts", false), delegate { Shell.Launch("charmap.exe", ""); }),
                 Small("System Information", Icons.Get("system", false), delegate { Shell.Launch("msinfo32.exe", ""); }),
+                Small("System Properties", Icons.Get("system", false), delegate { Shell.RunApp("system", ""); }),
+                Small("Close Program", Icons.Get("app", false), delegate { shell.ShowCloseProgram(); }),
                 Small("Task Manager", Icons.Get("app", false), delegate { Shell.Launch("taskmgr.exe", ""); }),
             });
             acc.DropDownItems.Insert(0, games);

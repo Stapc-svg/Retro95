@@ -456,7 +456,7 @@ namespace Retro95
             Func<string, string, string, Action, Entry> a = (n, icon, desc, run) => new Entry { Kind = Kind.Applet, Name = n, Extra = desc, Run = run, Type = icon };
             yield return a("Accessibility Options", "access", "Changes accessibility options for your system.", delegate { Shell.Launch("ms-settings:easeofaccess", ""); });
             yield return a("Add/Remove Programs", "programs", "Installs and removes programs.", delegate { Shell.Launch("control.exe", "appwiz.cpl"); });
-            yield return a("Date/Time", "clock", "Changes date, time and time zone information.", delegate { Shell.Launch("control.exe", "timedate.cpl"); });
+            yield return a("Date/Time", "clock", "Changes date, time and time zone information.", delegate { if (SystemApps.On) Shell.RunApp("datetime", ""); else Shell.Launch("control.exe", "timedate.cpl"); });
             yield return a("Display", "display", "Changes the desktop background and appearance.", delegate { Shell.RunApp("display", ""); });
             yield return a("Fonts", "fonts", "Views, adds and removes fonts.", delegate { Navigate(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), true); });
             yield return a("Keyboard", "keyboard", "Changes keyboard settings.", delegate { Shell.Launch("control.exe", "main.cpl @1"); });
@@ -466,7 +466,8 @@ namespace Retro95
             yield return a("Printers", "printers", "Adds, removes and changes printer settings.", delegate { Shell.Launch("ms-settings:printers", ""); });
             yield return a("Regional Settings", "regional", "Changes number, currency, time and date formats.", delegate { Shell.Launch("control.exe", "intl.cpl"); });
             yield return a("Sounds", "sound", "Changes the sounds and audio devices.", delegate { Shell.Launch("control.exe", "mmsys.cpl"); });
-            yield return a("System", "system", "Provides system information and changes advanced settings.", delegate { Shell.Launch("control.exe", "sysdm.cpl"); });
+            yield return a("System", "system", "Provides system information and changes advanced settings.", delegate { if (SystemApps.On) Shell.RunApp("system", ""); else Shell.Launch("control.exe", "sysdm.cpl"); });
+            yield return a("Volume Control", "sound", "Changes the volume of the speakers and of each program.", delegate { if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); });
             yield return a("Taskbar", "taskbar", "Changes the Retro95 taskbar and Start menu.", delegate { Dialogs.TaskbarProperties(null); });
             yield return a("Windows Settings", "settings", "Opens the Windows 11 Settings app.", delegate { Shell.Launch("ms-settings:", ""); });
         }
@@ -751,7 +752,7 @@ namespace Retro95
                 if (e.Kind == Kind.Drive) { Dialogs.Properties(this, new List<string> { e.Path }); return; }
             }
             if (IsFolderLocation) Dialogs.Properties(this, new List<string> { location });
-            else if (location == Shell.MyComputer) Shell.Launch("control.exe", "sysdm.cpl");
+            else if (location == Shell.MyComputer) { if (SystemApps.On) Shell.RunApp("system", ""); else Shell.Launch("control.exe", "sysdm.cpl"); }
         }
 
         void DeleteSelected(bool permanent)

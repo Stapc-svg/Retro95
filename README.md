@@ -20,6 +20,14 @@ place, along with its own versions of the apps you'd expect from that era.
   night light, and Windows 11's own quick settings and notifications
 - The 1995 minimize and restore animation: the title bar shrinks down to its taskbar button and grows
   back. Windows 11's own animation is switched off while Retro95 runs and comes back when it quits
+- Screenshot: **Print Screen** takes the whole screen, **Alt+Print Screen** the active window and
+  **Windows+Shift+S** lets you drag a box. The picture is copied to the clipboard, saved in
+  *Pictures\Screenshots* and shown in the 1995 Screenshot window (Save As, Copy, Edit in Paint, New)
+- 1995 system programs: Close Program (**Ctrl+Shift+Esc**), Date/Time Properties (double-click the clock),
+  Volume Control with a slider for every program playing sound (double-click the speaker) and System
+  Properties (with Device Manager). Windows' own Notepad, Paint, Calculator, WordPad, Snipping Tool,
+  Task Manager and volume mixer open as the Retro95 versions when started from the Start menu or Run.
+  Turn this off in *Taskbar Properties*
 - Developer mode (*Start → Settings → Developer Mode*, or *Taskbar Properties*): folders, My Computer,
   Control Panel, Win+E and "Windows Explorer" open the regular Windows 11 File Explorer instead of
   Retro95's 1995 Explorer. Everything else stays 1995

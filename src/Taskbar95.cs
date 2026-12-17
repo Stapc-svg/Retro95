@@ -438,8 +438,8 @@ namespace Retro95
             base.OnMouseDoubleClick(e);
             var ti = TrayAt(e.Location);
             if (ti != null) { if (e.Button == MouseButtons.Left) { skipUp = true; TrayHost.Click(ti, e.Button, true, PointToScreen(e.Location)); } return; }
-            if (clockRect.Contains(e.Location)) Shell.Launch("control.exe", "timedate.cpl");
-            else if (volumeRect.Contains(e.Location)) { skipUp = true; ControlCenter.Close(); Shell.Launch("sndvol.exe", ""); }
+            if (clockRect.Contains(e.Location)) { if (SystemApps.On) Shell.RunApp("datetime", ""); else Shell.Launch("control.exe", "timedate.cpl"); }
+            else if (volumeRect.Contains(e.Location)) { skipUp = true; ControlCenter.Close(); if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); }
         }
 
         void ClickTask(Task t)
@@ -484,6 +484,7 @@ namespace Retro95
             m.Items.Add(new ToolStripMenuItem("&Minimize All Windows", null, delegate { foreach (var t in tasks) Native.ShowWindowAsync(t.Hwnd, Native.SW_MINIMIZE); }));
             m.Items.Add(new ToolStripMenuItem("&Undo Minimize All", null, delegate { foreach (var t in tasks) Native.ShowWindowAsync(t.Hwnd, Native.SW_RESTORE); }));
             m.Items.Add(new ToolStripSeparator());
+            if (SystemApps.On) m.Items.Add(new ToolStripMenuItem("&Close Program...", null, delegate { shell.ShowCloseProgram(); }) { ShortcutKeyDisplayString = "Ctrl+Shift+Esc" });
             m.Items.Add(new ToolStripMenuItem("Task &Manager...", null, delegate { Shell.Launch("taskmgr.exe", ""); }));
             m.Items.Add(new ToolStripMenuItem("P&roperties", null, delegate { shell.ShowTaskbarProperties(); }));
             ShowMenu(m, at);

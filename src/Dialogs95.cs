@@ -370,7 +370,7 @@ namespace Retro95
         // ---- Taskbar Properties ----
         public static Window95 TaskbarProperties(Shell shell)
         {
-            var f = Make("Taskbar Properties", 380, 508);
+            var f = Make("Taskbar Properties", 400, 552);
             var inner = f.Inner;
             var tabs = new TabControl { Font = Look.UI, Location = new Point(inner.X + Look.P(6), inner.Y + Look.P(6)), Size = new Size(inner.Width - Look.P(12), inner.Height - Look.P(44)) };
             var page = new TabPage("Taskbar Options") { BackColor = Look.Face };
@@ -397,6 +397,8 @@ namespace Retro95
             add("ClassicAnimation", "1995 minimize and restore a&nimation", true, Native.IsWindows);
             add("TrayIcons", "Show background programs' i&cons next to the clock", true, Native.IsWindows);
             add("ClassicBalloons", "Show their messages as 1995 &pop-ups", true, Native.IsWindows);
+            add("ClassicScreenshot", "Print Screen and Windows+Shift+S open the 1995 S&creenshot", true, Native.IsWindows);
+            add("ClassicSystemApps", "Open Windows' Notepad, Paint, Calculator, Task Manager... as the 1995 &ones", true, Native.IsWindows);
             add("DeveloperMode", "De&veloper mode: open folders in the regular Windows Explorer", false, Native.IsWindows);
             var startup = new CheckBox { Text = "Start Retro95 when I sign &in to Windows", Font = Look.UI, Checked = AutoStart, Location = new Point(Look.P(12), y), AutoSize = true };
             page.Controls.Add(startup);
