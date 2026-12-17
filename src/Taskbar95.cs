@@ -22,7 +22,9 @@ namespace Retro95
         int pressedTask = -1;
         string clockText = "";
         IntPtr lastForeground;
-        Rectangle startRect, trayRect, clockRect, volumeRect, peekRect;
+        Rectangle startRect, trayRect, clockRect, volumeRect, peekRect, networkRect, batteryRect;
+        readonly List<TrayIcon> shownIcons = new List<TrayIcon>();
+        bool skipUp;
         bool autoHidden;
 
         class Task { public IntPtr Hwnd; public string Title; public Rectangle Bounds; }
@@ -142,6 +144,19 @@ namespace Retro95
         }
         public void Reload() { SetAppBarPos(); Invalidate(); }
 
+        /// <summary>True if this window has a button on the taskbar.</summary>
+        public bool HasTask(IntPtr h) { foreach (var t in tasks) if (t.Hwnd == h) return true; return false; }
+
+        /// <summary>The window's taskbar button, on the screen (or where a new button would go).</summary>
+        public Rectangle TaskButtonOnScreen(IntPtr h)
+        {
+            if (!IsHandleCreated || !Visible) return Rectangle.Empty;
+            foreach (var t in tasks) if (t.Hwnd == h && !t.Bounds.IsEmpty) return RectangleToScreen(t.Bounds);
+            var r = new Rectangle(startRect.Right + Look.P(4), Look.P(4), Look.P(160), Height - Look.P(6));
+            if (tasks.Count > 0) { var last = tasks[tasks.Count - 1].Bounds; r.X = last.Right + Look.P(3); r.Width = last.Width; }
+            return RectangleToScreen(r);
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = (IntPtr)Native.MA_NOACTIVATE; return; }
@@ -231,16 +246,41 @@ namespace Retro95
             return ic;
         }
 
+        static bool HasBattery
+        {
+            get
+            {
+                var st = SystemInformation.PowerStatus.BatteryChargeStatus;
+                return (st & BatteryChargeStatus.NoSystemBattery) == 0 && st != BatteryChargeStatus.Unknown;
+            }
+        }
+
         void Layout2()
         {
-            int s = Look.S, h = Height;
+            int h = Height;
             startRect = new Rectangle(Look.P(2), Look.P(4), Look.P(54), h - Look.P(6));
             int clockW = Text95.Measure(clockText, Look.UI).Width + Look.P(10);
             bool peek = Prefs.Get("ReplaceTaskbar", true) && Native.IsWindows;
-            int trayW = clockW + Look.P(22) + (peek ? Look.P(14) : 0);
+            bool controls = Native.IsWindows;
+            bool battery = controls && HasBattery;
+            int step = Look.P(20);
+            // the background programs' icons, as many as fit in a third of the bar
+            shownIcons.Clear();
+            var tray = shell.Tray;
+            if (tray != null)
+                foreach (var ic in tray.Icons) if (!ic.Hidden && ic.Image != null) shownIcons.Add(ic);
+            int fixedW = clockW + Look.P(6) + (peek ? Look.P(14) : 0) + step * (1 + (controls ? 1 : 0) + (battery ? 1 : 0));
+            int room = Math.Max(0, (Width / 3 - fixedW) / step);
+            if (shownIcons.Count > room) shownIcons.RemoveRange(0, shownIcons.Count - room);   // keep the newest
+            int trayW = fixedW + shownIcons.Count * step;
             trayRect = new Rectangle(Width - trayW - Look.P(2), Look.P(4), trayW, h - Look.P(6));
             peekRect = peek ? new Rectangle(trayRect.X + Look.P(2), trayRect.Y + Look.P(2), Look.P(12), trayRect.Height - Look.P(4)) : Rectangle.Empty;
-            volumeRect = new Rectangle(trayRect.X + Look.P(3) + (peek ? Look.P(14) : 0), trayRect.Y + (trayRect.Height - Look.P(16)) / 2, Look.P(16), Look.P(16));
+            int ix = trayRect.X + Look.P(4) + (peek ? Look.P(14) : 0);
+            int iy = trayRect.Y + (trayRect.Height - Look.P(16)) / 2;
+            foreach (var ic in shownIcons) { ic.Bounds = new Rectangle(ix, iy, Look.P(16), Look.P(16)); ix += step; }
+            networkRect = controls ? new Rectangle(ix, iy, Look.P(16), Look.P(16)) : Rectangle.Empty; if (controls) ix += step;
+            batteryRect = battery ? new Rectangle(ix, iy, Look.P(16), Look.P(16)) : Rectangle.Empty; if (battery) ix += step;
+            volumeRect = new Rectangle(ix, iy, Look.P(16), Look.P(16));
             clockRect = new Rectangle(trayRect.Right - clockW, trayRect.Y, clockW - Look.P(2), trayRect.Height);
             int x0 = startRect.Right + Look.P(4), x1 = trayRect.X - Look.P(4);
             int n = Math.Max(1, tasks.Count);
@@ -296,21 +336,50 @@ namespace Retro95
 
             // tray
             Look.Thin(g, trayRect);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Default;
+            foreach (var ic in shownIcons)
+                if (ic.Image != null) try { g.DrawImage(ic.Image, ic.Bounds); } catch { }
+            g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+            if (!networkRect.IsEmpty) TrayArt.Network(g, networkRect);
+            if (!batteryRect.IsEmpty) TrayArt.Battery(g, batteryRect);
             g.DrawImage(Icons.Get("sound", false), volumeRect);
             if (!peekRect.IsEmpty) Look.Arrow(g, Color.Black, peekRect.X + peekRect.Width / 2, peekRect.Y + peekRect.Height / 2, 4, 'l');
             Look.Text(g, clockText, Look.UI, Color.Black, clockRect, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
 
         int TaskAt(Point p) { for (int i = 0; i < tasks.Count; i++) if (tasks[i].Bounds.Contains(p)) return i; return -1; }
+        TrayIcon TrayAt(Point p)
+        {
+            foreach (var ic in shownIcons) if (Rectangle.Inflate(ic.Bounds, Look.P(2), Look.P(3)).Contains(p)) return ic;
+            return null;
+        }
+        bool ControlAt(Point p)
+        {
+            return (!networkRect.IsEmpty && Rectangle.Inflate(networkRect, Look.P(2), Look.P(3)).Contains(p))
+                || (!batteryRect.IsEmpty && Rectangle.Inflate(batteryRect, Look.P(2), Look.P(3)).Contains(p));
+        }
+
+        /// <summary>The tray changed (a program added, changed or removed its icon).</summary>
+        public void TrayChanged()
+        {
+            if (IsDisposed) return;
+            Layout2(); Invalidate();
+        }
         int hoverTip = -2;
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
             int i = TaskAt(e.Location);
-            int key = i >= 0 ? i : clockRect.Contains(e.Location) ? -10 : -1;
+            var ti = TrayAt(e.Location);
+            int key = i >= 0 ? i : clockRect.Contains(e.Location) ? -10 : ti != null ? -100 - shownIcons.IndexOf(ti)
+                : ControlAt(e.Location) ? -12 : volumeRect.Contains(e.Location) ? -13 : -1;
+            if (ti != null) TrayHost.Send(ti, 0x200, PointToScreen(e.Location));   // WM_MOUSEMOVE: some programs update their tip
             if (key == hoverTip) return;
             hoverTip = key;
+            if (ti != null) { tip.SetToolTip(this, ti.Tip); return; }
+            if (key == -12) { tip.SetToolTip(this, HasBattery ? string.Format("{0}% battery - click for Wi-Fi, Bluetooth and more", (int)Math.Round(SystemInformation.PowerStatus.BatteryLifePercent * 100)) : "Wi-Fi, Bluetooth and more"); return; }
+            if (key == -13) { float v; bool m; tip.SetToolTip(this, Audio.Get(out v, out m) ? (m ? "Volume: muted" : "Volume: " + (int)Math.Round(v * 100) + "%") : "Volume"); return; }
             if (i >= 0 && Text95.Measure(tasks[i].Title, Look.Bold).Width > tasks[i].Bounds.Width - Look.P(26)) tip.SetToolTip(this, tasks[i].Title);
             else if (key == -10) tip.SetToolTip(this, DateTime.Now.ToString("dddd, MMMM d, yyyy"));
             else if (peekRect.Contains(e.Location)) { hoverTip = -11; tip.SetToolTip(this, "Show the Windows 11 tray (Wi-Fi, battery, hidden icons)"); }
@@ -335,21 +404,30 @@ namespace Retro95
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            var ti = TrayAt(e.Location);
+            if (skipUp) { skipUp = false; if (ti != null || volumeRect.Contains(e.Location)) return; }
+            if (ti != null)
+            {
+                TrayHost.Click(ti, e.Button, false, PointToScreen(e.Location));
+                return;
+            }
+            if (e.Button == MouseButtons.Left && (ControlAt(e.Location) || volumeRect.Contains(e.Location))) { ControlCenter.Toggle(this); return; }
             int i = TaskAt(e.Location);
             int was = pressedTask; pressedTask = -1; Invalidate();
             if (e.Button == MouseButtons.Left && i >= 0 && i == was) ClickTask(tasks[i]);
             else if (e.Button == MouseButtons.Right && i >= 0) TaskMenu(tasks[i], PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Right && startRect.Contains(e.Location)) StartButtonMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Right && i < 0) BarMenu(PointToScreen(e.Location));
-            else if (e.Button == MouseButtons.Left && volumeRect.Contains(e.Location)) Shell.Launch("sndvol.exe", "-f");
             else if (e.Button == MouseButtons.Left && peekRect.Contains(e.Location)) shell.PeekWindowsTaskbar();
         }
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
+            var ti = TrayAt(e.Location);
+            if (ti != null) { if (e.Button == MouseButtons.Left) { skipUp = true; TrayHost.Click(ti, e.Button, true, PointToScreen(e.Location)); } return; }
             if (clockRect.Contains(e.Location)) Shell.Launch("control.exe", "timedate.cpl");
-            else if (volumeRect.Contains(e.Location)) Shell.Launch("sndvol.exe", "");
+            else if (volumeRect.Contains(e.Location)) { skipUp = true; ControlCenter.Close(); Shell.Launch("sndvol.exe", ""); }
         }
 
         void ClickTask(Task t)

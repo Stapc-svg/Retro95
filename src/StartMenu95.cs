@@ -91,7 +91,8 @@ namespace Retro95
         {
             Image img;
             if (iconCache.TryGetValue(path, out img)) return img;
-            var ic = Native.ShellIcon(path, false, false);
+            // at 2x and up the menu shows icons 32 pixels big: take the shell's 32-pixel icon, not a blown-up 16-pixel one
+            var ic = Native.ShellIcon(path, Look.S >= 2, false);
             img = ic != null ? ic.ToBitmap() : Icons.Get("app", false);
             iconCache[path] = img;
             return img;
@@ -172,9 +173,18 @@ namespace Retro95
             if (extraAccessories != null && !subs.ContainsKey("Accessories")) subs["Accessories"] = new List<string>();
             foreach (var kv in subs)
             {
-                var it = Folder(kv.Key, "programs");
                 var paths = kv.Value;
                 bool isAcc = extraAccessories != null && kv.Key.Equals("Accessories", StringComparison.OrdinalIgnoreCase);
+                // a folder that only holds one program (AnyDesk, Android Studio...) shows that program, with its own icon
+                string only = isAcc ? null : OnlyShortcut(paths);
+                if (only != null)
+                {
+                    string target = only;
+                    string label = kv.Key;
+                    into.DropDownItems.Add(Small(label, FileIcon(target), delegate { Shell.Launch(target, ""); }));
+                    continue;
+                }
+                var it = Folder(kv.Key, "programs");
                 it.DropDownItems.Add(new ToolStripMenuItem("(Empty)") { Enabled = false });
                 bool done = false;
                 it.DropDownOpening += delegate
@@ -192,6 +202,28 @@ namespace Retro95
                 string path = kv.Value;
                 into.DropDownItems.Add(Small(kv.Key, FileIcon(path), delegate { Shell.Launch(path, ""); }));
             }
+        }
+
+        /// <summary>The one shortcut in these folders, if that's all they hold (no subfolders, no other files).</summary>
+        static string OnlyShortcut(List<string> dirs)
+        {
+            string found = null;
+            try
+            {
+                foreach (var d in dirs)
+                {
+                    if (Directory.GetDirectories(d).Length > 0) return null;
+                    foreach (var f in Directory.GetFiles(d))
+                    {
+                        string ext = Path.GetExtension(f).ToLowerInvariant();
+                        if (ext == ".ini" || (new FileInfo(f).Attributes & FileAttributes.Hidden) != 0) continue;
+                        if (found != null && !Path.GetFileName(found).Equals(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase)) return null;
+                        if (found == null) found = f;
+                    }
+                }
+            }
+            catch { return null; }
+            return found;
         }
 
         /// <summary>Store apps (Settings, Photos, the new Calculator...) have no shortcut files; Windows lists them in shell:AppsFolder.</summary>
@@ -217,8 +249,48 @@ namespace Retro95
             foreach (var kv in list)
             {
                 string id = kv.Value;
-                into.DropDownItems.Add(Small(kv.Key, Icons.Get("app", false), delegate { Shell.Launch("explorer.exe", "shell:AppsFolder\\" + id); }));
+                into.DropDownItems.Add(Small(kv.Key, AppIcon(id), delegate { Shell.Launch("explorer.exe", "shell:AppsFolder\\" + id); }));
             }
+        }
+
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SHParseDisplayName(string name, IntPtr bindCtx, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
+        [System.Runtime.InteropServices.DllImport("shell32.dll", EntryPoint = "SHGetFileInfoW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr SHGetFileInfoPidl(IntPtr pidl, uint attr, ref Native.SHFILEINFO info, int size, uint flags);
+        [System.Runtime.InteropServices.DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr p);
+
+        /// <summary>A Store app's own icon (Photos, Settings...), found through its entry in shell:AppsFolder.</summary>
+        static Image AppIcon(string id)
+        {
+            Image img;
+            string key = "app:" + id;
+            if (iconCache.TryGetValue(key, out img)) return img;
+            img = null;
+            if (Native.IsWindows)
+                try
+                {
+                    IntPtr pidl; uint sf;
+                    if (SHParseDisplayName("shell:AppsFolder\\" + id, IntPtr.Zero, out pidl, 0, out sf) == 0 && pidl != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            var info = new Native.SHFILEINFO();
+                            // SHGFI_PIDL | SHGFI_ICON | large or small
+                            uint flags = 0x8 | 0x100 | (Look.S >= 2 ? 0u : 1u);
+                            SHGetFileInfoPidl(pidl, 0, ref info, System.Runtime.InteropServices.Marshal.SizeOf(info), flags);
+                            if (info.hIcon != IntPtr.Zero)
+                            {
+                                using (var ic = Icon.FromHandle(info.hIcon)) img = ic.ToBitmap();
+                                Native.DestroyIcon(info.hIcon);
+                            }
+                        }
+                        finally { CoTaskMemFree(pidl); }
+                    }
+                }
+                catch { }
+            if (img == null) img = Icons.Get("app", false);
+            iconCache[key] = img;
+            return img;
         }
 
         // ---- Documents ----

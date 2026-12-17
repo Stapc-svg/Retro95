@@ -247,7 +247,8 @@ namespace Retro95
             var list = new List<IntPtr>();
             if (!IsWindows) return list;
             IntPtr h = IntPtr.Zero;
-            while ((h = FindWindowEx(IntPtr.Zero, h, cls, null)) != IntPtr.Zero) list.Add(h);
+            while ((h = FindWindowEx(IntPtr.Zero, h, cls, null)) != IntPtr.Zero)
+                if (Title(h) != TrayHost.Title) list.Add(h);   // not Retro95's own stand-in tray window
             return list;
         }
     }

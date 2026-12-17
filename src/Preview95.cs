@@ -38,6 +38,17 @@ namespace Retro95
                     main = Dialogs.TaskbarProperties(null);
                     after = delegate { foreach (Control c in main.Controls) { var tc = c as TabControl; if (tc != null) tc.SelectedIndex = tc.TabCount - 1; } };
                     break;
+                case "center": ControlCenter.Toggle(null); main = Application.OpenForms[Application.OpenForms.Count - 1]; break;
+                case "balloon":
+                    var host = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
+                    main = host;
+                    after = delegate
+                    {
+                        Balloon95.Show(null, null, "Updates are ready", "Your device will restart outside of active hours. Click here to choose a time that suits you.", 1);
+                        Balloon95.Show(null, null, "Low battery", "Your battery is running low (9% remaining). Plug in your PC.", 2);
+                    };
+                    fullScreen = true;
+                    break;
                 default: main = new Explorer(Shell.MyComputer, false); break;
             }
             var t = new Timer { Interval = 2500 };

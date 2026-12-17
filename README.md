@@ -10,10 +10,19 @@ place, along with its own versions of the apps you'd expect from that era.
 
 **Shell**
 - Taskbar with a Start button, a button for each open window (left-click to switch,
-  right-click for Restore / Minimize / Maximize / Close), a volume icon and a clock
+  right-click for Restore / Minimize / Maximize / Close), and the tray with a clock
   (hover for the date, double-click for Date/Time)
-- Start menu with Programs (your real Start Menu shortcuts, plus *Windows Apps* for
-  Store apps), Documents (recent files), Settings, Find, Help, Run and Shut Down
+- The tray shows the icons of programs running in the background (OneDrive, Discord, antivirus…).
+  Click, double-click and right-click them as usual. Their messages pop up as small 1995 windows
+  above the clock instead of Windows 11 cards
+- Control Center: click the signal, battery or speaker icon by the clock for Wi-Fi (turn it on and off, pick
+  a network), Bluetooth (on/off, devices), volume and mute, screen brightness, battery, airplane mode,
+  night light, and Windows 11's own quick settings and notifications
+- The 1995 minimize and restore animation: the title bar shrinks down to its taskbar button and grows
+  back. Windows 11's own animation is switched off while Retro95 runs and comes back when it quits
+- Start menu with Programs (your real Start Menu shortcuts with their own icons; a folder holding a single
+  program shows as that program, plus *Windows Apps* for Store apps), Documents (recent files), Settings,
+  Find, Help, Run and Shut Down
 - Desktop with My Computer, My Documents and Recycle Bin icons (the bin shows when
   it's full), plus your real desktop files. You can drag and drop, rename and use the
   right-click menu. Colour, wallpaper and pattern come from Display Properties
@@ -23,7 +32,7 @@ place, along with its own versions of the apps you'd expect from that era.
   You can auto-hide the taskbar
 - Optional start-up sound and gradient title bars
 - 1995 title bars on other apps' windows: a navy bar with the app's icon, its title in bold and the 1995 buttons. Apps that draw their own title bar, with tabs or menus in it (Chrome, Edge, Firefox, VS Code, Store apps), get just the 1995 buttons so nothing of theirs is hidden
-- 1995 close, minimize and maximize buttons on every other app's window too (Chrome, Word, Settings…). Retro95 lays its own buttons over the Windows 11 ones and sends the app the same commands. Dragging the rest of that strip moves the window, double-clicking it maximizes, and right-clicking opens the window menu. Apps running as administrator and full-screen games keep their own buttons. You can turn this off in *Taskbar Properties → Classic Look*
+- 1995 close, minimize and maximize buttons on every other app's window too (Chrome, Word, Settings…). Retro95 lays its own buttons over the Windows 11 ones and sends the app the same commands. The 1995 buttons grow to match the size of the Windows 11 title bar. Dragging the rest of that strip moves the window, double-clicking it maximizes, and right-clicking opens the window menu. Apps running as administrator and full-screen games keep their own buttons. You can turn this off in *Taskbar Properties → Classic Look*
 - The original MS Sans Serif bitmap font, and the original icons if you add your own Windows 95 files (see below)
 
 **Apps** (each opens in its own window with a classic frame)
@@ -129,6 +138,10 @@ Settings are stored in `%APPDATA%\Retro95\settings.ini`.
 
 - Retro95 doesn't change system files. It only hides the Windows 11 taskbar while it runs.
 - File operations use Windows' own copy, move and Recycle Bin dialogs.
+- Notifications from Store-style apps (Windows 11 toast cards, like Teams or Mail) are drawn by Windows
+  itself and can't be restyled; only the classic tray messages become 1995 pop-ups.
+- Wi-Fi and Bluetooth switches use the same Windows radio controls as Windows 11's quick settings, so
+  they need no administrator rights. Brightness works for laptop screens (not most external monitors).
 - Retro95's built-in icons are original pixel art drawn for this project. They're used wherever you haven't added the Windows 95 ones.
 - Under Mono on Linux the apps (Explorer, Paint, Write and the others) run, but the shell parts that
   need Windows (taskbar replacement and the keyboard hook) are switched off.

@@ -245,12 +245,15 @@ namespace Retro95
             var area = ButtonArea(h, o.CanMin || o.CanMax ? 3 : 1);
             if (area.IsEmpty) { o.Hide2(); return; }   // Windows didn't say where the buttons are: leave the app alone
             o.Active = Native.GetForegroundWindow() == h;
+            // 1995 buttons were 16x14 on a 18-pixel title bar: make them as big, next to the Windows 11 title bar, as they
+            // were next to the 1995 one (Windows 11's bar is much taller, so pixel-for-pixel copies looked tiny)
+            o.SetScale(Math.Max(Look.S, (area.Height * 3 / 4 + 7) / 14));
             o.Full = Prefs.Get("ClassicTitles", true) && StandardCaption(h, area);
             if (o.Full)
             {
                 // the whole title bar, from the window's left edge to its right edge
                 var fr = Frame(h);
-                o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, Look.P(18))));
+                o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, 18 * o.Scale)));
             }
             else o.Place(area);
 
@@ -314,6 +317,19 @@ namespace Retro95
             public void SetTitle(string t) { if (t == null) t = ""; if (t != title) { title = t; Invalidate(); } }
             Color back = Look.Face;
             int down = -1; bool inside;
+            int bs = Look.S;
+            Font titleFont;
+            /// <summary>The pixel size of the 1995 drawing on this overlay (2 = every 1995 pixel is 2x2).</summary>
+            public int Scale { get { return bs; } }
+            public void SetScale(int v)
+            {
+                if (v < 1) v = 1;
+                if (v == bs && titleFont != null) return;
+                bs = v;
+                if (titleFont != null) titleFont.Dispose();
+                titleFont = new Font("Microsoft Sans Serif", 11f * bs, FontStyle.Bold, GraphicsUnit.Pixel);
+                Invalidate();
+            }
 
             public Overlay(IntPtr target)
             {
@@ -372,18 +388,18 @@ namespace Retro95
             public void SetBack(Color c) { if (c != back) { back = c; BackColor = c; Invalidate(); } }
 
             /// <summary>The navy bar (full mode): inside a 3-pixel grey window edge.</summary>
-            Rectangle Bar { get { int f = Look.P(4); return new Rectangle(f, f, Math.Max(0, ClientSize.Width - f * 2), Math.Max(0, ClientSize.Height - f - Look.S)); } }
-            Rectangle IconRect { get { var t = Bar; int sz = Look.P(16); return new Rectangle(t.X + Look.P(2), t.Y + (t.Height - sz) / 2, sz, sz); } }
+            Rectangle Bar { get { int f = 3 * bs; return new Rectangle(f, f, Math.Max(0, ClientSize.Width - f * 2), Math.Max(0, ClientSize.Height - f)); } }
+            Rectangle IconRect { get { var t = Bar; int sz = Math.Min(16 * bs, t.Height - 2 * bs); return new Rectangle(t.X + 2 * bs, t.Y + (t.Height - sz) / 2, sz, sz); } }
 
             Rectangle ButtonRect(int which)
             {
-                int bw = Look.P(16), bh = Look.P(14);
+                int bw = 16 * bs, bh = 14 * bs;
                 int y = (ClientSize.Height - bh) / 2;
-                int x = ClientSize.Width - Look.P(6) - bw;      // close
-                if (full) { var t = Bar; y = t.Y + (t.Height - bh) / 2; x = t.Right - Look.P(2) - bw; }
+                int x = ClientSize.Width - 6 * bs - bw;      // close
+                if (full) { var t = Bar; bh = Math.Min(bh, t.Height - 2 * bs); bw = bh * 16 / 14; y = t.Y + (t.Height - bh) / 2; x = t.Right - 2 * bs - bw; }
                 if (which == 2) return new Rectangle(x, y, bw, bh);
                 if (!CanMin && !CanMax) return Rectangle.Empty;
-                x -= Look.P(2) + bw;
+                x -= 2 * bs + bw;
                 if (which == 1) return new Rectangle(x, y, bw, bh);
                 return new Rectangle(x - bw, y, bw, bh);
             }
@@ -403,7 +419,7 @@ namespace Retro95
                 {
                     var r = ButtonRect(i);
                     if (r.IsEmpty) continue;
-                    Window95.PaintCaptionButton(e.Graphics, r, i, down == i && inside, Maximized, CanUse(i));
+                    Window95.PaintCaptionButton(e.Graphics, r, i, down == i && inside, Maximized, CanUse(i), bs);
                 }
             }
 
@@ -412,7 +428,7 @@ namespace Retro95
                 var all = ClientRectangle;
                 using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, all);
                 // the raised window edge (top and sides; the app's own border carries on below)
-                int s = Look.S;
+                int s = bs;
                 using (var l = new SolidBrush(Look.Light)) { g.FillRectangle(l, 0, 0, all.Width, s); g.FillRectangle(l, 0, 0, s, all.Height); }
                 using (var w = new SolidBrush(Look.White)) { g.FillRectangle(w, s, s, all.Width - 2 * s, s); g.FillRectangle(w, s, s, s, all.Height); }
                 using (var d = new SolidBrush(Look.Dark)) g.FillRectangle(d, all.Width - s, 0, s, all.Height);
@@ -424,16 +440,16 @@ namespace Retro95
                     using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(t, on ? Look.Navy : Look.Shadow, on ? Look.NavyLight : Look.Face, 0f)) g.FillRectangle(b, t);
                 else
                     using (var b = new SolidBrush(on ? Look.Navy : Look.Shadow)) g.FillRectangle(b, t);
-                int tx = t.X + Look.P(3);
+                int tx = t.X + 3 * bs;
                 if (AppIcon != null)
                 {
                     g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                     g.DrawImage(AppIcon, IconRect);
-                    tx = IconRect.Right + Look.P(3);
+                    tx = IconRect.Right + 3 * bs;
                 }
                 int right = t.Right;
                 for (int i = 0; i < 3; i++) { var br = ButtonRect(i); if (!br.IsEmpty) right = Math.Min(right, br.X); }
-                Look.Text(g, title, Look.Bold, on ? Color.White : Look.Face, new Rectangle(tx, t.Y, Math.Max(0, right - tx - s), t.Height),
+                Look.Text(g, title, titleFont ?? Look.Bold, on ? Color.White : Look.Face, new Rectangle(tx, t.Y, Math.Max(0, right - tx - s), t.Height),
                     TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             }
 
@@ -453,13 +469,51 @@ namespace Retro95
                 // the empty part works like the title bar: drag to move, double-click to maximize
                 if (e.Clicks >= 2) { Command(Native.IsZoomed(target) ? Native.SC_RESTORE : Native.SC_MAXIMIZE); return; }
                 Native.Activate(target);
-                Capture = false;
-                var p = Cursor.Position;
-                Native.PostMessage(target, 0xA1, new IntPtr(2), new IntPtr((p.Y << 16) | (p.X & 0xFFFF))); // WM_NCLBUTTONDOWN, HTCAPTION
+                // Windows only lets a window's own program start its move loop, so Retro95 moves the window itself
+                dragging = true; dragMoved = false;
+                dragStart = Cursor.Position;
+                Native.RECT wr; GetWindowRect(target, out wr);
+                dragFrom = new Point(wr.Left, wr.Top);
+                Capture = true;
             }
+
+            bool dragging, dragMoved;
+            Point dragStart, dragFrom;
+
+            void DragTo(Point p)
+            {
+                if (!dragMoved)
+                {
+                    if (Math.Abs(p.X - dragStart.X) < SystemInformation.DragSize.Width && Math.Abs(p.Y - dragStart.Y) < SystemInformation.DragSize.Height) return;
+                    dragMoved = true;
+                    if (Native.IsZoomed(target))
+                    {
+                        // a maximized window comes off the top of the screen at its normal size, still under the mouse
+                        Native.RECT before; GetWindowRect(target, out before);
+                        double fx = before.Right > before.Left ? (double)(dragStart.X - before.Left) / (before.Right - before.Left) : 0.5;
+                        Native.ShowWindow(target, Native.SW_RESTORE);
+                        Native.RECT after; GetWindowRect(target, out after);
+                        int w = after.Right - after.Left;
+                        dragFrom = new Point(dragStart.X - (int)(w * fx), before.Top);
+                    }
+                }
+                int x = dragFrom.X + p.X - dragStart.X, y = dragFrom.Y + p.Y - dragStart.Y;
+                // never lose the title bar above the top of the screen
+                var wa = Screen.FromPoint(p).WorkingArea;
+                if (y < wa.Top) y = wa.Top;
+                Native.SetWindowPos(target, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x4000); // SWP_ASYNCWINDOWPOS
+            }
+
+            protected override void OnMouseCaptureChanged(EventArgs e)
+            {
+                base.OnMouseCaptureChanged(e);
+                if (!Capture) dragging = false;
+            }
+
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 base.OnMouseMove(e);
+                if (dragging) { DragTo(Cursor.Position); return; }
                 if (down < 0) return;
                 bool now = ButtonRect(down).Contains(e.Location);
                 if (now != inside) { inside = now; Invalidate(); }
@@ -467,6 +521,7 @@ namespace Retro95
             protected override void OnMouseUp(MouseEventArgs e)
             {
                 base.OnMouseUp(e);
+                if (dragging) { if (dragMoved) DragTo(Cursor.Position); dragging = false; Capture = false; return; }
                 if (down < 0) return;
                 int b = down; bool hit = inside;
                 down = -1; inside = false; Capture = false; Invalidate();

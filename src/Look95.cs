@@ -50,9 +50,9 @@ namespace Retro95
         static void VLine(Graphics g, Color c, int x, int y1, int y2) { using (var b = new SolidBrush(c)) g.FillRectangle(b, x, y1, S, y2 - y1 + 1); }
 
         /// <summary>One bevel ring: tl on the top and left, br on the bottom and right (S pixels thick).</summary>
-        public static void Ring(Graphics g, Rectangle r, Color tl, Color br)
+        public static void Ring(Graphics g, Rectangle r, Color tl, Color br) { Ring(g, r, tl, br, S); }
+        public static void Ring(Graphics g, Rectangle r, Color tl, Color br, int s)
         {
-            int s = S;
             using (var b1 = new SolidBrush(tl)) { g.FillRectangle(b1, r.X, r.Y, r.Width - s, s); g.FillRectangle(b1, r.X, r.Y, s, r.Height - s); }
             using (var b2 = new SolidBrush(br)) { g.FillRectangle(b2, r.X, r.Bottom - s, r.Width, s); g.FillRectangle(b2, r.Right - s, r.Y, s, r.Height); }
         }
@@ -61,6 +61,16 @@ namespace Retro95
         {
             Ring(g, r, White, Dark);
             r.Inflate(-S, -S); Ring(g, r, Light, Shadow);
+        }
+        public static void Raised(Graphics g, Rectangle r, int s)
+        {
+            Ring(g, r, White, Dark, s);
+            r.Inflate(-s, -s); Ring(g, r, Light, Shadow, s);
+        }
+        public static void Pressed(Graphics g, Rectangle r, int s)
+        {
+            Ring(g, r, Dark, White, s);
+            r.Inflate(-s, -s); Ring(g, r, Shadow, Light, s);
         }
         /// <summary>A raised window frame (lighter on the outside, like 1995 windows).</summary>
         public static void Frame(Graphics g, Rectangle r)

@@ -164,16 +164,22 @@ namespace Retro95
         /// <summary>One 1995 caption button: 0 minimize, 1 maximize/restore, 2 close, 3 help.</summary>
         public static void PaintCaptionButton(Graphics g, Rectangle r, int which, bool pressed, bool maximized, bool enabled)
         {
-            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
-            if (!enabled) pressed = false;
-            if (pressed) Look.Pressed(g, r); else Look.Raised(g, r);
-            if (enabled) Glyph(g, r, which, pressed, maximized, Color.Black, 0);
-            else { Glyph(g, r, which, false, maximized, Color.White, Look.S); Glyph(g, r, which, false, maximized, Look.Shadow, 0); }
+            PaintCaptionButton(g, r, which, pressed, maximized, enabled, Look.S);
         }
 
-        static void Glyph(Graphics g, Rectangle r, int which, bool pressed, bool maximized, Color color, int shift)
+        /// <summary>The same, drawn at a given pixel scale (the buttons on other apps follow the size of their title bar).</summary>
+        public static void PaintCaptionButton(Graphics g, Rectangle r, int which, bool pressed, bool maximized, bool enabled, int s)
         {
-            int s = Look.S, o = (pressed ? s : 0) + shift;
+            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
+            if (!enabled) pressed = false;
+            if (pressed) Look.Pressed(g, r, s); else Look.Raised(g, r, s);
+            if (enabled) Glyph(g, r, which, pressed, maximized, Color.Black, 0, s);
+            else { Glyph(g, r, which, false, maximized, Color.White, s, s); Glyph(g, r, which, false, maximized, Look.Shadow, 0, s); }
+        }
+
+        static void Glyph(Graphics g, Rectangle r, int which, bool pressed, bool maximized, Color color, int shift, int s)
+        {
+            int o = (pressed ? s : 0) + shift;
             int cx = r.X + r.Width / 2 - s + o, cy = r.Y + r.Height / 2 - s + o;
             using (var k = new SolidBrush(color))
             {

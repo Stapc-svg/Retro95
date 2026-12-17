@@ -122,8 +122,11 @@ namespace Retro95
         volatile bool closing;
         readonly Control invoker;
         CaptionButtons captions;
+        Animator animator;
+        TrayHost tray;
 
         public bool StartMenuOpen { get { return startOpen; } }
+        public TrayHost Tray { get { return tray; } }
 
         public Shell()
         {
@@ -203,6 +206,9 @@ namespace Retro95
         {
             return (Bar != null && Bar.IsHandleCreated && h == Bar.Handle) || (Desk != null && !Desk.IsDisposed && Desk.IsHandleCreated && h == Desk.Handle);
         }
+
+        public bool IsTaskWindow(IntPtr h) { return Bar != null && !Bar.IsDisposed && Bar.HasTask(h); }
+        public Rectangle TaskButtonOnScreen(IntPtr h) { return Bar == null || Bar.IsDisposed ? Rectangle.Empty : Bar.TaskButtonOnScreen(h); }
 
         // ---- the Start menu ----
         public void ShowStartMenu()
@@ -400,6 +406,7 @@ namespace Retro95
             try
             {
                 WindowsTaskbarAutoHide(false);
+                Animator.WindowsAnimation(true);
                 ShowWindowsTaskbar();
                 Native.RECT r;
                 if (savedWorkArea != null) r = savedWorkArea.Value;
@@ -427,6 +434,25 @@ namespace Retro95
                 else if (!want && captions != null) { captions.Dispose(); captions = null; }
             }
             catch (Exception ex) { Program.Log(ex); }
+            bool trayOn = Native.IsWindows && Prefs.Get("TrayIcons", true);
+            try
+            {
+                if (trayOn && tray == null)
+                {
+                    tray = new TrayHost();
+                    tray.Changed += delegate { if (Bar != null) Bar.TrayChanged(); };
+                    tray.Balloon += (icon, title, text, kind) => Balloon95.Show(Bar, icon, title, text, kind);
+                }
+                else if (!trayOn && tray != null) { tray.Dispose(); tray = null; if (Bar != null) Bar.TrayChanged(); }
+            }
+            catch (Exception ex) { Program.Log(ex); }
+            bool anim = Native.IsWindows && Prefs.Get("ClassicAnimation", true);
+            try
+            {
+                if (anim && animator == null) animator = new Animator(this);
+                else if (!anim && animator != null) { animator.Dispose(); animator = null; }
+            }
+            catch (Exception ex) { Program.Log(ex); }
         }
 
         public void Cleanup()
@@ -436,6 +462,8 @@ namespace Retro95
             closing = true;
             RemoveHook();
             try { if (captions != null) { captions.Dispose(); captions = null; } } catch { }
+            try { if (animator != null) { animator.Dispose(); animator = null; } } catch { }
+            try { if (tray != null) { tray.Dispose(); tray = null; } } catch { }
             try { if (Bar != null) Bar.RemoveAppBar(); } catch { }
             RestoreWindowsTaskbar();
         }
