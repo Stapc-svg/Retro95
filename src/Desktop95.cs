@@ -127,6 +127,7 @@ namespace Retro95
             items.Add(new Item { Name = "My Computer", Path = Shell.MyComputer, Icon = "computer" });
             if (Prefs.Get("DeskDocs", true)) items.Add(new Item { Name = "My Documents", Path = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Icon = "documents" });
             items.Add(new Item { Name = "Recycle Bin", Path = Shell.RecycleBin, Icon = RecycleFull() ? "recyclefull" : "recycle" });
+            if (Prefs.Get("DeskInternet", true)) items.Add(new Item { Name = "The Internet", Path = Shell.Internet, Icon = "globe" });
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var dir in new[] { UserDesktop, PublicDesktop })
             {
@@ -340,6 +341,13 @@ namespace Retro95
                 m.Items.Add(new ToolStripMenuItem("P&roperties", null, delegate { if (SystemApps.On) Shell.RunApp("system", ""); else Shell.Launch("control.exe", "sysdm.cpl"); }));
                 m.Show(at);
             }
+            else if (it.Path == Shell.Internet)
+            {
+                var m = Taskbar.NewMenu();
+                m.Items.Add(new ToolStripMenuItem("&Open", null, delegate { Open(it); }) { Font = Look.Bold });
+                m.Items.Add(new ToolStripMenuItem("Open &Favorites", null, delegate { try { Directory.CreateDirectory(Browser.FavoritesFolder); } catch { } Shell.OpenExplorer(Browser.FavoritesFolder, false); }));
+                m.Show(at);
+            }
             else if (it.Path == Shell.RecycleBin)
             {
                 var m = Taskbar.NewMenu();
@@ -390,7 +398,8 @@ namespace Retro95
 
         void Open(Item it)
         {
-            if (it.Path == Shell.MyComputer || it.Path == Shell.RecycleBin) Shell.OpenExplorer(it.Path, false);
+            if (it.Path == Shell.Internet) Shell.RunApp("iexplore", "");
+            else if (it.Path == Shell.MyComputer || it.Path == Shell.RecycleBin) Shell.OpenExplorer(it.Path, false);
             else Shell.OpenFile(it.Path);
         }
 

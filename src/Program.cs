@@ -26,6 +26,7 @@ namespace Retro95
         [STAThread]
         static int Main(string[] args)
         {
+            WebRuntime.Register();
             if (Native.IsWindows) { try { Native.SetProcessDPIAware(); } catch { } }
             // no Application.EnableVisualStyles(): without it, Windows draws buttons, lists and scroll bars the classic way
             Application.SetCompatibleTextRenderingDefault(false);
@@ -44,6 +45,9 @@ namespace Retro95
                 string a = args[0].Trim('"');
                 if (Directory.Exists(a)) return RunApp("explorer", a);
                 string ext = Path.GetExtension(a).ToLowerInvariant();
+                if (a.StartsWith("http://") || a.StartsWith("https://")) return RunApp("iexplore", a);
+                if (ext == ".url") return RunApp("iexplore", Browser.ReadUrl(a) ?? "");
+                if (ext == ".htm" || ext == ".html" || ext == ".mht" || ext == ".mhtml") return RunApp("iexplore", a);
                 if (ext == ".bmp" || ext == ".png" || ext == ".gif" || ext == ".jpg") return RunApp("paint", a);
                 if (ext == ".rtf") return RunApp("write", a);
                 return RunApp("notepad", a);
@@ -85,6 +89,7 @@ namespace Retro95
                 case "system": f = new SystemProperties(arg); break;
                 case "settings": f = Settings95.Make(arg); if (f == null) { Dialogs.Message(null, "Cannot find the settings '" + arg + "'.", "Retro95", "error"); return 1; } break;
                 case "taskbar": f = Dialogs.TaskbarProperties(null); break;
+                case "iexplore": return Browser.Run(arg);
                 case "about": Dialogs.About(null); return 0;
                 default: Dialogs.Message(null, "Cannot find the program '" + name + "'.", "Retro95", "error"); return 1;
             }
@@ -116,7 +121,7 @@ namespace Retro95
 
     internal class Shell : ApplicationContext
     {
-        public const string MyComputer = "::computer", ControlPanel = "::control", RecycleBin = "::recycle";
+        public const string MyComputer = "::computer", ControlPanel = "::control", RecycleBin = "::recycle", Internet = "::internet";
 
         public Taskbar Bar;
         public Desktop Desk;
@@ -682,6 +687,12 @@ namespace Retro95
                 if (ext == ".txt" || ext == ".log" || ext == ".ini" || ext == ".inf" || ext == ".bat" || ext == ".cfg" || ext == ".md") { RunApp("notepad", path); return; }
                 if (ext == ".rtf") { RunApp("write", path); return; }
                 if (ext == ".bmp") { RunApp("paint", path); return; }
+            }
+            // web shortcuts and pages open in Retro95's Internet Explorer
+            if (Prefs.Get("IEOpensLinks", true))
+            {
+                if (ext == ".url") { string u = Browser.ReadUrl(path); if (u != null && (u.StartsWith("http:") || u.StartsWith("https:"))) { RunApp("iexplore", u); return; } }
+                if (ext == ".htm" || ext == ".html" || ext == ".mht" || ext == ".mhtml") { RunApp("iexplore", path); return; }
             }
             Launch(path, "");
         }

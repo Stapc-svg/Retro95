@@ -180,6 +180,7 @@ namespace Retro95
             Lazy(apps, FillStoreApps);
             root.DropDownItems.Insert(0, apps);
             root.DropDownItems.Add(new ToolStripSeparator());
+            root.DropDownItems.Add(Small("Internet Explorer", Icons.Get("globe", false), delegate { Shell.RunApp("iexplore", ""); }));
             root.DropDownItems.Add(Small("MS-DOS Prompt", Icons.Get("dos", false), delegate { Shell.Launch("cmd.exe", ""); }));
             root.DropDownItems.Add(Small("Windows Explorer", Icons.Get("explorer", false), delegate { Shell.OpenExplorer(Shell.MyComputer, true); }));
         }

@@ -10,7 +10,7 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist build mkdir build
-"%CSC%" /nologo /target:winexe /optimize+ /win32icon:retro95.ico /out:build\Retro95.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.VisualBasic.dll /r:System.Management.dll /r:System.Data.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:retro95.ico /out:build\Retro95.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.VisualBasic.dll /r:System.Management.dll /r:System.Data.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:lib\webview2\Microsoft.Web.WebView2.Core.dll /r:lib\webview2\Microsoft.Web.WebView2.WinForms.dll /resource:lib\webview2\Microsoft.Web.WebView2.Core.dll,WebView2.Core.dll /resource:lib\webview2\Microsoft.Web.WebView2.WinForms.dll,WebView2.WinForms.dll /resource:lib\webview2\x64\WebView2Loader.dll,WebView2Loader.x64.dll /resource:lib\webview2\x86\WebView2Loader.dll,WebView2Loader.x86.dll /resource:lib\webview2\arm64\WebView2Loader.dll,WebView2Loader.arm64.dll src\*.cs
 if errorlevel 1 (
   echo.
   echo Build failed.

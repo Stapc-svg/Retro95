@@ -178,6 +178,14 @@ namespace Retro95
                 if (form != null) { form.CreateControl(); form.Dispose(); }
             }
             var sp = new SystemProperties("Options"); sp.CreateControl(); sp.Dispose();
+            Check(Browser.Fix("example.com") == "https://example.com", "browser: host");
+            Check(Browser.Fix("localhost:8080/x") == "http://localhost:8080/x", "browser: localhost");
+            Check(Browser.Fix("http://a.b/c") == "http://a.b/c", "browser: full url");
+            Check(Browser.Fix("windows 95 history").StartsWith(Browser.SearchUrl) && Browser.Fix("windows 95 history").EndsWith("windows%2095%20history"), "browser: search");
+            Check(Browser.Fix("?example.com").StartsWith(Browser.SearchUrl), "browser: ? searches");
+            Check(Json.Unquote("\"a\\\"b\\nc\\u0041\"") == "a\"b\ncA", "json unquote");
+            using (var fr = Throbber.Frame(5)) Check(fr.Width == 16, "globe frame");
+            var br = new Browser("https://example.com/", false); br.CreateControl(); Check(br.Text.Contains("Internet Explorer"), "browser window"); br.Dispose();
             var at = AltTab.Sample(new[] { "One", "Two" }, new[] { "notepad", "paint" }); at.CreateControl(); Check(at.Width > 0 && at.Height > 0, "alt+tab box"); at.Dispose();
             Check(FileOps.Size(500) == "500 bytes" && FileOps.Size(2048) == "2KB" && FileOps.Size(3 * 1048576) == "3.0MB", "sizes");
             foreach (var n in new[] { "computer", "folder", "recycle", "logo", "notepad", "paint", "mines" })

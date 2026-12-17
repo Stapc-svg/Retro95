@@ -56,10 +56,13 @@ namespace Retro95
             Split(text, out file, out args);
             // Windows' own settings names ("main.cpl", "control mmsys.cpl", "ms-settings:printers") open the 1995 windows
             if (Settings95.OpenClassic(text)) return true;
+            if (Prefs.Get("IEOpensLinks", true) && (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("www.", StringComparison.OrdinalIgnoreCase)))
+            { Shell.RunApp("iexplore", text); return true; }
             if ((file.Equals("control", StringComparison.OrdinalIgnoreCase) || file.Equals("control.exe", StringComparison.OrdinalIgnoreCase)) && args.Length > 0 && Settings95.OpenClassic(args)) return true;
             switch (file.ToLowerInvariant())
             {
                 case "notepad": case "notepad.exe": Shell.RunApp("notepad", args); return true;
+                case "iexplore": case "iexplore.exe": case "iexplorer": Shell.RunApp("iexplore", args); return true;
                 case "calc": case "calc.exe": Shell.RunApp("calc", ""); return true;
                 case "write": case "write.exe": case "wordpad": Shell.RunApp("write", args); return true;
                 case "pbrush": case "pbrush.exe": case "paint": Shell.RunApp("paint", args); return true;

@@ -68,6 +68,7 @@ place, along with its own versions of the apps you'd expect from that era.
 | Mines | Beginner/intermediate/expert/custom boards, question marks and best times |
 | Run, Find | Run box with history. Find searches programs and settings first, then the Windows search index (instant for your own files), then every folder, your user folder first. Several words find names with all of them, in any order |
 | Control Panel | 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
+| Internet Explorer | A 1995-style web browser: menus, big toolbar buttons (Back, Forward, Stop, Refresh, Home, Search, Favorites, History, Print, Font), a globe that turns while pages load, the Address bar (type an address, or words to search), a status bar, Favorites from your real Favorites folder (Ctrl+D adds one), Full Screen (F11), text size, View Source (opens in Notepad) and Internet Options (home page, search engine, clear history, cookies and temporary files). Pages are drawn by Microsoft Edge WebView2, which comes with Windows 11, so today's websites work. Open it from the desktop (*The Internet*), *Start → Programs*, or type an address or `iexplore` in Run |
 | Display / Taskbar Properties | Background, screen saver, appearance and settings, and taskbar options |
 
 <p>
@@ -172,3 +173,30 @@ Settings are stored in `%APPDATA%\Retro95\settings.ini`.
 - Retro95's built-in icons are original pixel art drawn for this project. They're used wherever you haven't added the Windows 95 ones.
 - Under Mono on Linux the apps (Explorer, Paint, Write and the others) run, but the shell parts that
   need Windows (taskbar replacement and the keyboard hook) are switched off.
+
+## Third-party files
+
+Internet Explorer uses the Microsoft Edge WebView2 SDK (`lib/webview2`, version 1.0.4402.50), packed inside
+Retro95.exe. Its license:
+
+> Copyright (C) Microsoft Corporation. All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted provided that
+> the following conditions are met:
+>
+> * Redistributions of source code must retain the above copyright notice, this list of conditions and the
+>   following disclaimer.
+> * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+>   following disclaimer in the documentation and/or other materials provided with the distribution.
+> * The name of Microsoft Corporation, or the names of its contributors may not be used to endorse or promote
+>   products derived from this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+> WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+> PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY
+> DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+> PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+> CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+> OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Retro95 is not made by or connected with Microsoft.

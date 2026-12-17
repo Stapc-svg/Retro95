@@ -393,6 +393,7 @@ namespace Retro95
             add("ReplaceTaskbar", "&Hide the Windows 11 taskbar while Retro95 runs", true, true);
             add("Desktop", "Show the Retro95 &desktop (icons and wallpaper)", true, true);
             add("DeskDocs", "Show My D&ocuments on the desktop", true, true);
+            add("DeskInternet", "Show The &Internet on the desktop", true, true);
             add("Sound", "Play the start-up &sound", true, true);
             add("Gradient", "&Gradient title bars (the 1998 look)", false, true);
             add("ClassicAnimation", "1995 minimize and restore a&nimation", true, Native.IsWindows);
