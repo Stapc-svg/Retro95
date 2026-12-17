@@ -1,0 +1,57 @@
+# Every push to main builds Retro95 on Windows and publishes it as the "version_beta" release,
+# replacing the previous one, with Retro95-Setup.exe and Retro95.exe attached.
+name: version_beta release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version_beta
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with the .NET Framework C# compiler
+        shell: cmd
+        run: build.bat < NUL
+
+      - name: Check the build
+        shell: pwsh
+        run: |
+          foreach ($f in 'build\Retro95.exe', 'build\Retro95-Setup.exe') {
+            if (-not (Test-Path $f)) { throw "$f was not built" }
+            "{0}  {1:N0} bytes" -f $f, (Get-Item $f).Length
+          }
+
+      - name: Publish the version_beta release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          $date = Get-Date -Format "yyyy-MM-dd HH:mm 'UTC'" -AsUTC
+          $log = git log -1 --pretty=format:"%s%n%n%b"
+          $notes = @"
+          Beta build of Retro95, made from commit $sha on $date.
+
+          **Download Retro95-Setup.exe** below and double-click it to install (no administrator rights needed).
+          Retro95.exe is the program on its own, if you'd rather not install.
+
+          Windows may say it doesn't recognise the program because it isn't signed: click More info, then Run anyway.
+
+          ### Latest change
+          $log
+          "@
+          gh release delete version_beta --cleanup-tag --yes 2>$null
+          $global:LASTEXITCODE = 0
+          gh release create version_beta build\Retro95-Setup.exe build\Retro95.exe `
+            --title version_beta --prerelease --target "${{ github.sha }}" --notes $notes
