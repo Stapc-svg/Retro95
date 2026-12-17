@@ -25,6 +25,7 @@ its own.
 - Right-click the taskbar for Cascade, Tile, Minimize All, Task Manager and Properties.
   You can auto-hide the taskbar
 - Optional start-up sound and gradient title bars
+- 1995 title bars on other apps' windows: a navy bar with the app's icon, its title in bold and the 1995 buttons. Apps that draw their own title bar, with tabs or menus in it (Chrome, Edge, Firefox, VS Code, Store apps), get just the 1995 buttons so nothing of theirs is hidden
 - 1995 close, minimize and maximize buttons on every other app's window too (Chrome, Word, Settings…). Retro95 lays its own buttons over the Windows 11 ones and sends the app the same commands. Dragging the rest of that strip moves the window, double-clicking it maximizes, and right-clicking opens the window menu. Apps running as administrator and full-screen games keep their own buttons. You can turn this off in *Taskbar Properties → Classic Look*
 - The original MS Sans Serif bitmap font, and the original icons if you add your own Windows 95 files (see below)
 
@@ -76,6 +77,13 @@ after it: `logo.png` (the Start button), `banner.png` (the Start menu's side ban
 `computer.ico` and so on (`.ico`, `.png`, `.bmp` or `.gif`; magenta is see-through in `.bmp`).
 Press **Check** to see how many were found. Icons in the taskbar and Start menu change straight
 away; other windows change when you open them again.
+
+## Download
+
+The ready-made program is [`dist/Retro95.exe`](dist/Retro95.exe). It's a single file with nothing to install:
+download it and double-click it. Windows may warn that it doesn't know the program, because it isn't
+signed. Click **More info → Run anyway**. It needs .NET Framework 4.5 or later, which Windows 10
+and 11 already have.
 
 ## Build
 
