@@ -614,7 +614,7 @@ namespace Retro95
             e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
             e.Graphics.DrawImage(img, new Rectangle(x, e.Bounds.Y + (e.Bounds.Height - img.Height) / 2, img.Width, img.Height));
             bool sel = (e.State & DrawItemState.Selected) != 0;
-            TextRenderer.DrawText(e.Graphics, edit && location != null && !location.StartsWith("::") ? location : it.Text, Look.UI, new Rectangle(x + img.Width + Look.P(3), e.Bounds.Y, e.Bounds.Width, e.Bounds.Height), sel ? Color.White : Color.Black, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            Text95.Draw(e.Graphics, edit && location != null && !location.StartsWith("::") ? location : it.Text, Look.UI, sel ? Color.White : Color.Black, new Rectangle(x + img.Width + Look.P(3), e.Bounds.Y, e.Bounds.Width, e.Bounds.Height), TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 
         // ---- the folder tree ----

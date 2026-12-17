@@ -252,6 +252,18 @@ namespace Retro95
                 int s = Look.S;
                 var r = new Rectangle(Look.P(3), Look.P(3), menu.BannerWidth - Look.P(2), menu.Height - Look.P(6));
                 using (var b = new SolidBrush(Look.Shadow)) g.FillRectangle(b, r);
+                var pic = Classic.Banner;
+                if (pic != null)
+                {
+                    // the user's own banner picture, sitting at the bottom like 1995
+                    int w = r.Width, h = pic.Height * w / Math.Max(1, pic.Width);
+                    var im = g.InterpolationMode; var pm = g.PixelOffsetMode;
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                    g.DrawImage(pic, new Rectangle(r.X, r.Bottom - h, w, h));
+                    g.InterpolationMode = im; g.PixelOffsetMode = pm;
+                    return;
+                }
                 var state = g.Save();
                 g.TranslateTransform(r.X, r.Bottom);
                 g.RotateTransform(-90);

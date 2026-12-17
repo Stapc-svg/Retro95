@@ -43,7 +43,7 @@ namespace Retro95
             Size sz;
             using (var g = Graphics.FromHwnd(IntPtr.Zero))
             {
-                sz = TextRenderer.MeasureText(g, text, Look.UI, new Size(Look.P(330), 2000), TextFormatFlags.WordBreak);
+                sz = Text95.Measure(text, Look.UI, new Size(Look.P(330), 2000), TextFormatFlags.WordBreak);
                 textW = Math.Max(sz.Width, Look.P(120));
             }
             int iconW = icon != null ? Look.P(32 + 14) : 0;
@@ -368,14 +368,15 @@ namespace Retro95
         }
 
         // ---- Taskbar Properties ----
-        public static void TaskbarProperties(Shell shell)
+        public static Window95 TaskbarProperties(Shell shell)
         {
             var f = Make("Taskbar Properties", 380, 400);
             var inner = f.Inner;
             var tabs = new TabControl { Font = Look.UI, Location = new Point(inner.X + Look.P(6), inner.Y + Look.P(6)), Size = new Size(inner.Width - Look.P(12), inner.Height - Look.P(44)) };
             var page = new TabPage("Taskbar Options") { BackColor = Look.Face };
             var page2 = new TabPage("Start Menu Programs") { BackColor = Look.Face };
-            tabs.TabPages.Add(page); tabs.TabPages.Add(page2);
+            var page3 = new TabPage("Classic Look") { BackColor = Look.Face };
+            tabs.TabPages.Add(page); tabs.TabPages.Add(page2); tabs.TabPages.Add(page3);
             page.Controls.Add(new TaskbarPreview { Location = new Point(Look.P(12), Look.P(10)), Size = new Size(tabs.Width - Look.P(30), Look.P(70)) });
             int y = Look.P(92);
             var boxes = new List<KeyValuePair<string, CheckBox>>();
@@ -406,8 +407,43 @@ namespace Retro95
                 try { foreach (var l in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.Recent), "*.lnk")) File.Delete(l); } catch { }
             }) { Location = new Point(Look.P(12), Look.P(205)) });
 
+            // ---- Classic Look: the real font, and the original icons from the user's own Windows 95 files ----
+            int pw = tabs.Width - Look.P(40);
+            var classicFont = new CheckBox { Text = "Use the classic &MS Sans Serif bitmap font (no smoothing)", Font = Look.UI, Checked = Prefs.Get("ClassicFont", true), Location = new Point(Look.P(12), Look.P(12)), AutoSize = true, Enabled = Native.IsWindows };
+            page3.Controls.Add(classicFont);
+            page3.Controls.Add(new Label { Text = Text95.HasRaster || !Native.IsWindows ? "Windows draws Retro95's text in the original 1995 font. Open windows change when you open them again."
+                : "MS Sans Serif isn't installed, so Retro95 uses Microsoft Sans Serif without smoothing.", Font = Look.UI, Location = new Point(Look.P(28), Look.P(34)), Size = new Size(pw - Look.P(16), Look.P(30)) });
+            page3.Controls.Add(new EtchLine { Location = new Point(Look.P(12), Look.P(72)), Width = pw });
+            page3.Controls.Add(new Label { Text = "Original icons\n\nRetro95 can't include Microsoft's icons, but it can use the ones from your own copy of Windows 95. Copy SHELL32.DLL, EXPLORER.EXE, NOTEPAD.EXE and the .CPL files (or the whole WINDOWS folder) into this folder. A picture named like an icon (logo.png, folder.ico, banner.png) replaces just that one.", Font = Look.UI, Location = new Point(Look.P(12), Look.P(80)), Size = new Size(pw, Look.P(112)) });
+            var iconDir = new TextBox { Text = Classic.Folder, Font = Look.UI, Location = new Point(Look.P(12), Look.P(196)), Width = pw - Look.P(82) };
+            page3.Controls.Add(iconDir);
+            page3.Controls.Add(new Button95("&Browse...", delegate
+            {
+                using (var fb = new FolderBrowserDialog { SelectedPath = iconDir.Text, Description = "Choose the folder with your Windows 95 files or icons." })
+                    if (fb.ShowDialog(f) == DialogResult.OK) iconDir.Text = fb.SelectedPath;
+            }) { Location = new Point(Look.P(12) + pw - Look.P(75), Look.P(194)) });
+            var found = new Label { Text = "", Font = Look.UI, Location = new Point(Look.P(12), Look.P(224)), Size = new Size(pw, Look.P(30)) };
+            Action check = delegate
+            {
+                string old = Prefs.Get("IconFolder", "");
+                Prefs.Set("IconFolder", iconDir.Text.Trim() == Classic.DefaultFolder ? "" : iconDir.Text.Trim());
+                found.Text = Classic.Summary();
+                Prefs.Set("IconFolder", old);
+                Icons.Reset();
+            };
+            page3.Controls.Add(found);
+            page3.Controls.Add(new Button95("&Open Folder", delegate
+            {
+                try { Directory.CreateDirectory(iconDir.Text); Shell.OpenExplorer(iconDir.Text, false); } catch (Exception ex) { Message(f, ex.Message, "Taskbar Properties", "error"); }
+            }) { Location = new Point(Look.P(12), Look.P(256)) });
+            page3.Controls.Add(new Button95("&Check", delegate { check(); }) { Location = new Point(Look.P(93), Look.P(256)) });
+            check();
+
             Action apply = delegate
             {
+                Prefs.Set("ClassicFont", classicFont.Checked);
+                Prefs.Set("IconFolder", iconDir.Text.Trim() == Classic.DefaultFolder ? "" : iconDir.Text.Trim());
+                Icons.Reset();
                 foreach (var kv in boxes) Prefs.Set(kv.Key, kv.Value.Checked);
                 if (startup.Checked != AutoStart) AutoStart = startup.Checked;
                 if (shell != null) shell.Reload(); else Shell.SignalReload();
@@ -421,6 +457,7 @@ namespace Retro95
             f.CenterOn(null);
             f.Show();
             f.Activate();
+            return f;
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -505,17 +542,17 @@ namespace Retro95
             {
                 using (var b = new SolidBrush(c)) g.FillRectangle(b, 0, ly + 2 * s, 12 * s, 12 * s);
                 g.DrawRectangle(Pens.Black, 0, ly + 2 * s, 12 * s, 12 * s);
-                TextRenderer.DrawText(g, name, Look.UI, new Point(18 * s, ly + 2 * s), Color.Black);
-                TextRenderer.DrawText(g, v.ToString("N0") + " bytes", Look.UI, new Rectangle(80 * s, ly + 2 * s, 120 * s, 16 * s), Color.Black, TextFormatFlags.Right);
-                TextRenderer.DrawText(g, FileOps.Size(v), Look.UI, new Rectangle(205 * s, ly + 2 * s, 70 * s, 16 * s), Color.Black, TextFormatFlags.Right);
+                Text95.Draw(g, name, Look.UI, Color.Black, new Rectangle(18 * s, ly + 2 * s, 200 * s, 16 * s), TextFormatFlags.Default);
+                Text95.Draw(g, v.ToString("N0") + " bytes", Look.UI, Color.Black, new Rectangle(80 * s, ly + 2 * s, 120 * s, 16 * s), TextFormatFlags.Right);
+                Text95.Draw(g, FileOps.Size(v), Look.UI, Color.Black, new Rectangle(205 * s, ly + 2 * s, 70 * s, 16 * s), TextFormatFlags.Right);
                 ly += 20 * s;
             };
             legend(Color.Blue, "Used space:", Used);
             legend(Color.Magenta, "Free space:", Free);
             Look.EtchH(g, 0, Width - 1, ly + 2 * s); ly += 8 * s;
-            TextRenderer.DrawText(g, "Capacity:", Look.UI, new Point(18 * s, ly), Color.Black);
-            TextRenderer.DrawText(g, (Used + Free).ToString("N0") + " bytes", Look.UI, new Rectangle(80 * s, ly, 120 * s, 16 * s), Color.Black, TextFormatFlags.Right);
-            TextRenderer.DrawText(g, FileOps.Size(Used + Free), Look.UI, new Rectangle(205 * s, ly, 70 * s, 16 * s), Color.Black, TextFormatFlags.Right);
+            Text95.Draw(g, "Capacity:", Look.UI, Color.Black, new Rectangle(18 * s, ly, 200 * s, 16 * s), TextFormatFlags.Default);
+            Text95.Draw(g, (Used + Free).ToString("N0") + " bytes", Look.UI, Color.Black, new Rectangle(80 * s, ly, 120 * s, 16 * s), TextFormatFlags.Right);
+            Text95.Draw(g, FileOps.Size(Used + Free), Look.UI, Color.Black, new Rectangle(205 * s, ly, 70 * s, 16 * s), TextFormatFlags.Right);
             ly += 22 * s;
             // the 3D pie
             int pw = 110 * s, ph = 40 * s, depth = 10 * s, px = (Width - pw) / 2, py = ly;

@@ -2,8 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
 
 namespace Retro95
 {
@@ -1157,6 +1159,8 @@ namespace Retro95
             string key = name + "@" + size;
             Bitmap b;
             if (cache.TryGetValue(key, out b)) return b;
+            b = Classic.Get(name, size);
+            if (b != null) { cache[key] = b; return b; }
             using (var raw = Raw(name))
             {
                 b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
@@ -1170,6 +1174,9 @@ namespace Retro95
             cache[key] = b;
             return b;
         }
+
+        /// <summary>Forgets loaded pictures (after the icon folder changes).</summary>
+        public static void Reset() { cache.Clear(); icons.Clear(); Classic.Reset(); }
 
         static readonly Dictionary<string, Icon> icons = new Dictionary<string, Icon>();
         /// <summary>A Windows icon (for window title bars and the taskbar).</summary>
@@ -1218,6 +1225,179 @@ namespace Retro95
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
             g.PixelOffsetMode = PixelOffsetMode.Half;
             g.DrawImage(b, new Rectangle(r.X, r.Bottom - b.Height, b.Width, b.Height));
+        }
+    }
+
+    /// <summary>The original 1995 icons, read from the user's own Windows 95 files.
+    /// Retro95 doesn't ship Microsoft's artwork. Put files from a Windows 95 installation (SHELL32.DLL, NOTEPAD.EXE,
+    /// DESK.CPL... or a whole WINDOWS folder) or single pictures named like Retro95's icons (folder.ico, logo.png...)
+    /// in %APPDATA%\Retro95\Icons, and they replace the built-in pixel art.</summary>
+    internal static class Classic
+    {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int ExtractIconExW(string file, int index, IntPtr[] large, IntPtr[] small, int count);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+
+        public static string DefaultFolder { get { return Path.Combine(Prefs.Folder, "Icons"); } }
+        public static string Folder
+        {
+            get { string d = Prefs.Get("IconFolder", ""); return d.Length > 0 ? d : DefaultFolder; }
+        }
+
+        /// <summary>Where each picture is in Windows 95's own files (file,index; | separates alternatives).
+        /// The SHELL32.DLL numbers are the ones Windows has kept since 1995.</summary>
+        static readonly Dictionary<string, string> sources = new Dictionary<string, string>
+        {
+            { "blank", "shell32.dll,0" }, { "document", "shell32.dll,1" }, { "app", "shell32.dll,2" },
+            { "folder", "shell32.dll,3" }, { "folderopen", "shell32.dll,4" }, { "floppy", "shell32.dll,6" },
+            { "drive", "shell32.dll,8" }, { "netdrive", "shell32.dll,9" }, { "cdrom", "shell32.dll,11" },
+            { "computer", "shell32.dll,15" }, { "printer", "shell32.dll,16" }, { "network", "shell32.dll,17" },
+            { "programs", "shell32.dll,19" }, { "documents", "shell32.dll,20" }, { "settings", "shell32.dll,21" },
+            { "find", "shell32.dll,22" }, { "help", "shell32.dll,23" }, { "run", "shell32.dll,24" },
+            { "shutdown", "shell32.dll,27" }, { "shortcut", "shell32.dll,29" }, { "recycle", "shell32.dll,31" },
+            { "recyclefull", "shell32.dll,32" }, { "control", "shell32.dll,35" }, { "printers", "shell32.dll,37" },
+            { "fonts", "shell32.dll,38" }, { "taskbar", "shell32.dll,39" },
+            { "notepad", "notepad.exe,0" }, { "write", "wordpad.exe,0|write.exe,0" }, { "paint", "mspaint.exe,0|pbrush.exe,0" },
+            { "calc", "calc.exe,0" }, { "mines", "winmine.exe,0" }, { "explorer", "explorer.exe,0" },
+            { "display", "desk.cpl,0" }, { "clock", "timedate.cpl,0" }, { "date", "timedate.cpl,0" },
+            { "sound", "mmsys.cpl,0" }, { "system", "sysdm.cpl,0" }, { "regional", "intl.cpl,0" },
+            { "access", "access.cpl,0" }, { "mouse", "main.cpl,0" }, { "keyboard", "main.cpl,1" }, { "power", "power.cpl,0" },
+        };
+
+        static List<string> dirs;
+        static readonly Dictionary<string, Bitmap> found = new Dictionary<string, Bitmap>();
+
+        public static void Reset()
+        {
+            dirs = null;
+            foreach (var b in found.Values) if (b != null) b.Dispose();
+            found.Clear();
+        }
+
+        static List<string> Dirs()
+        {
+            if (dirs != null) return dirs;
+            dirs = new List<string>();
+            string root = Folder;
+            if (!Native.IsWindows || !Directory.Exists(root)) return dirs;
+            // the folder itself, and a copied WINDOWS or WINDOWS\SYSTEM folder inside it
+            foreach (var d in new[] { root, Path.Combine(root, "SYSTEM"), Path.Combine(root, "WINDOWS"), Path.Combine(root, "WINDOWS", "SYSTEM") })
+                if (Directory.Exists(d)) dirs.Add(d);
+            return dirs;
+        }
+
+        static string Find(string file)
+        {
+            foreach (var d in Dirs())
+            {
+                string p = Path.Combine(d, file);
+                if (File.Exists(p)) return p;
+            }
+            return null;
+        }
+
+        /// <summary>The 1995 picture at the given size, or null to use Retro95's own.</summary>
+        public static Bitmap Get(string name, int size)
+        {
+            if (Dirs().Count == 0) return null;
+            bool large = size >= 24 * Look.S;
+            Bitmap pic = Load(name, large);
+            if (pic == null) return null;
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(b))
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(pic, new Rectangle(0, 0, size, size));
+            }
+            return b;
+        }
+
+        static Bitmap Load(string name, bool large)
+        {
+            string key = name + (large ? "@L" : "@S");
+            Bitmap b;
+            if (found.TryGetValue(key, out b)) return b;
+            b = null;
+            try
+            {
+                // 1. a picture of its own: name.ico / name.png / name.bmp / name.gif
+                foreach (var ext in new[] { ".ico", ".png", ".bmp", ".gif" })
+                {
+                    string p = Find(name + ext);
+                    if (p == null) continue;
+                    if (ext == ".ico")
+                        using (var ic = new Icon(p, large ? 32 : 16, large ? 32 : 16)) b = ic.ToBitmap();
+                    else
+                        using (var img = Image.FromFile(p)) b = new Bitmap(img);
+                    if (ext == ".bmp") b.MakeTransparent(Color.FromArgb(255, 0, 255)); // magenta = see-through
+                    break;
+                }
+                // 2. the icon inside a Windows 95 file
+                string src;
+                if (b == null && sources.TryGetValue(name, out src))
+                    foreach (var alt in src.Split('|'))
+                    {
+                        string[] parts = alt.Split(',');
+                        string p = Find(parts[0]);
+                        if (p == null) continue;
+                        b = Extract(p, int.Parse(parts[1]), large);
+                        if (b != null) break;
+                    }
+            }
+            catch (Exception ex) { Program.Log(ex); b = null; }
+            found[key] = b;
+            return b;
+        }
+
+        static Bitmap Extract(string file, int index, bool large)
+        {
+            var l = new IntPtr[1]; var sm = new IntPtr[1];
+            if (ExtractIconExW(file, index, l, sm, 1) <= 0) return null;
+            try
+            {
+                IntPtr h = large ? l[0] : (sm[0] != IntPtr.Zero ? sm[0] : l[0]);
+                if (h == IntPtr.Zero) return null;
+                using (var ic = Icon.FromHandle(h)) return ic.ToBitmap();
+            }
+            finally
+            {
+                if (l[0] != IntPtr.Zero) DestroyIcon(l[0]);
+                if (sm[0] != IntPtr.Zero) DestroyIcon(sm[0]);
+            }
+        }
+
+        /// <summary>A picture to use as the Start menu banner (banner.png / banner.bmp in the icon folder).</summary>
+        public static Image Banner
+        {
+            get
+            {
+                if (bannerTried) return banner;
+                bannerTried = true;
+                try
+                {
+                    foreach (var n in new[] { "banner.png", "banner.bmp", "banner.gif" })
+                    {
+                        string p = Find(n);
+                        if (p != null) { using (var img = Image.FromFile(p)) banner = new Bitmap(img); break; }
+                    }
+                }
+                catch (Exception ex) { Program.Log(ex); }
+                return banner;
+            }
+        }
+        static Image banner; static bool bannerTried;
+
+        /// <summary>How many 1995 files and pictures were found (for Taskbar Properties).</summary>
+        public static string Summary()
+        {
+            Reset(); bannerTried = false; banner = null;
+            if (Dirs().Count == 0) return "The folder is empty or missing, so Retro95 uses its own icons.";
+            int pics = 0;
+            var names = new List<string>(sources.Keys) { "logo" };
+            foreach (var n in names) if (Load(n, true) != null) pics++;
+            return string.Format("Found {0} of {1} classic icons{2}.", pics, names.Count,
+                Banner != null ? " and a Start menu banner" : "");
         }
     }
 }

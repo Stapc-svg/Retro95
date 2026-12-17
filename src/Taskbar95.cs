@@ -184,7 +184,7 @@ namespace Retro95
         {
             int s = Look.S, h = Height;
             startRect = new Rectangle(Look.P(2), Look.P(4), Look.P(54), h - Look.P(6));
-            int clockW = TextRenderer.MeasureText(clockText, Look.UI).Width + Look.P(10);
+            int clockW = Text95.Measure(clockText, Look.UI).Width + Look.P(10);
             bool peek = Prefs.Get("ReplaceTaskbar", true) && Native.IsWindows;
             int trayW = clockW + Look.P(22) + (peek ? Look.P(14) : 0);
             trayRect = new Rectangle(Width - trayW - Look.P(2), Look.P(4), trayW, h - Look.P(6));
@@ -260,7 +260,7 @@ namespace Retro95
             int key = i >= 0 ? i : clockRect.Contains(e.Location) ? -10 : -1;
             if (key == hoverTip) return;
             hoverTip = key;
-            if (i >= 0 && TextRenderer.MeasureText(tasks[i].Title, Look.Bold).Width > tasks[i].Bounds.Width - Look.P(26)) tip.SetToolTip(this, tasks[i].Title);
+            if (i >= 0 && Text95.Measure(tasks[i].Title, Look.Bold).Width > tasks[i].Bounds.Width - Look.P(26)) tip.SetToolTip(this, tasks[i].Title);
             else if (key == -10) tip.SetToolTip(this, DateTime.Now.ToString("dddd, MMMM d, yyyy"));
             else if (peekRect.Contains(e.Location)) { hoverTip = -11; tip.SetToolTip(this, "Show the Windows 11 tray (Wi-Fi, battery, hidden icons)"); }
             else tip.SetToolTip(this, "");

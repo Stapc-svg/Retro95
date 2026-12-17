@@ -25,6 +25,7 @@ its own.
 - Right-click the taskbar for Cascade, Tile, Minimize All, Task Manager and Properties.
   You can auto-hide the taskbar
 - Optional start-up sound and gradient title bars
+- The original MS Sans Serif bitmap font, and the original icons if you add your own Windows 95 files (see below)
 
 **Apps** (each opens in its own window with a classic frame)
 
@@ -50,6 +51,30 @@ its own.
 </p>
 
 *These screenshots were made on Linux with Mono, so fonts differ a little from Windows.*
+
+## The real 1995 font and icons
+
+**Font.** Windows 11 still includes **MS Sans Serif**, the bitmap font Windows 95 used for every
+menu, title bar and dialog. Retro95 draws its text with it, one pixel at a time with no smoothing,
+and hands it to the lists, text boxes and buttons too. When the screen is scaled to 150 % or more,
+Retro95 uses Microsoft Sans Serif instead (still without smoothing), because the bitmap font only
+comes in 100 % sizes. You can turn this off in *Taskbar Properties → Classic Look*.
+
+**Icons and logo.** Microsoft's icons and the Windows logo are Microsoft's artwork, so Retro95
+can't include them. It can use the ones in **your own copy of Windows 95**, though. Copy these
+files into `%APPDATA%\Retro95\Icons` (*Taskbar Properties → Classic Look → Open Folder*):
+
+| Copy from Windows 95 | Gives you |
+|---|---|
+| `SHELL32.DLL` | Folders, drives, My Computer, Recycle Bin, Control Panel, Start menu icons, shortcut arrow… |
+| `EXPLORER.EXE`, `NOTEPAD.EXE`, `WORDPAD.EXE`, `MSPAINT.EXE`, `CALC.EXE`, `WINMINE.EXE` | The app icons |
+| `DESK.CPL`, `TIMEDATE.CPL`, `MMSYS.CPL`, `SYSDM.CPL`, `INTL.CPL`, `ACCESS.CPL`, `MAIN.CPL` | Control Panel icons |
+
+You can also copy the whole `WINDOWS` folder in. To replace a single picture, add a file named
+after it: `logo.png` (the Start button), `banner.png` (the Start menu's side banner), `folder.ico`,
+`computer.ico` and so on (`.ico`, `.png`, `.bmp` or `.gif`; magenta is see-through in `.bmp`).
+Press **Check** to see how many were found. Icons in the taskbar and Start menu change straight
+away; other windows change when you open them again.
 
 ## Build
 
@@ -89,6 +114,6 @@ Settings are stored in `%APPDATA%\Retro95\settings.ini`.
 
 - Retro95 doesn't change system files. It only hides the Windows 11 taskbar while it runs.
 - File operations use Windows' own copy, move and Recycle Bin dialogs.
-- Every icon is original pixel art drawn for this project.
+- Retro95's built-in icons are original pixel art drawn for this project. They're used wherever you haven't added the Windows 95 ones.
 - Under Mono on Linux the apps (Explorer, Paint, Write and the others) run, but the shell parts that
   need Windows (taskbar replacement and the keyboard hook) are switched off.

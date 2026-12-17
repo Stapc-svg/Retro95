@@ -34,6 +34,10 @@ namespace Retro95
                 case "run": main = new RunDialog(); break;
                 case "find": main = new FindFiles(""); break;
                 case "display": main = new DisplayProperties(); break;
+                case "taskbar":
+                    main = Dialogs.TaskbarProperties(null);
+                    after = delegate { foreach (Control c in main.Controls) { var tc = c as TabControl; if (tc != null) tc.SelectedIndex = tc.TabCount - 1; } };
+                    break;
                 default: main = new Explorer(Shell.MyComputer, false); break;
             }
             var t = new Timer { Interval = 2500 };
@@ -55,7 +59,8 @@ namespace Retro95
                 catch (Exception ex) { Console.Error.WriteLine(ex); }
                 Environment.Exit(0);
             };
-            main.Shown += delegate { if (after != null) after(); t.Start(); };
+            if (main.Visible) { if (after != null) after(); t.Start(); }
+            else main.Shown += delegate { if (after != null) after(); t.Start(); };
             Application.Run(main);
             return 0;
         }

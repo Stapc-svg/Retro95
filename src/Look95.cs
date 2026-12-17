@@ -98,14 +98,14 @@ namespace Retro95
 
         public static void Text(Graphics g, string s, Font f, Color c, Rectangle r, TextFormatFlags flags)
         {
-            TextRenderer.DrawText(g, s, f, r, c, flags | TextFormatFlags.NoPrefix);
+            Text95.Draw(g, s, f, c, r, flags | TextFormatFlags.NoPrefix);
         }
         /// <summary>Disabled text: white, then grey one pixel up and left.</summary>
         public static void Etched(Graphics g, string s, Font f, Rectangle r, TextFormatFlags flags)
         {
             var r2 = r; r2.Offset(S, S);
-            TextRenderer.DrawText(g, s, f, r2, White, flags);
-            TextRenderer.DrawText(g, s, f, r, Shadow, flags);
+            Text95.Draw(g, s, f, White, r2, flags);
+            Text95.Draw(g, s, f, Shadow, r, flags);
         }
 
         /// <summary>A little black triangle (menus, combo boxes, scroll arrows).</summary>
@@ -182,16 +182,16 @@ namespace Retro95
             var flags = e.TextFormat;
             if (!e.Item.Enabled)
             {
-                if (hot) Look.Text(e.Graphics, e.Text, e.TextFont, Look.Shadow, e.TextRectangle, flags);
+                if (hot) Text95.Draw(e.Graphics, e.Text, e.TextFont, Look.Shadow, e.TextRectangle, flags);
                 else
                 {
                     var r2 = e.TextRectangle; r2.Offset(Look.S, Look.S);
-                    TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, r2, Look.White, flags);
-                    TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, Look.Shadow, flags);
+                    Text95.Draw(e.Graphics, e.Text, e.TextFont, Look.White, r2, flags);
+                    Text95.Draw(e.Graphics, e.Text, e.TextFont, Look.Shadow, e.TextRectangle, flags);
                 }
                 return;
             }
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, hot ? Color.White : Color.Black, flags);
+            Text95.Draw(e.Graphics, e.Text, e.TextFont, hot ? Color.White : Color.Black, e.TextRectangle, flags);
         }
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {

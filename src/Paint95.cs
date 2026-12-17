@@ -718,7 +718,7 @@ namespace Retro95
                         for (int i = 0; i < 3; i++) { int sz = new[] { 5, 9, 14 }[i]; Option(g, inner, i, 3, sz == p.airSize, (gg, rr, sel) => { var rnd = new Random(sz); for (int j = 0; j < sz * 2; j++) { double a = rnd.NextDouble() * 6.28, d = rnd.NextDouble() * sz / 2; gg.FillRectangle(sel ? Brushes.White : Brushes.Black, rr.X + rr.Width / 2 + (int)(Math.Cos(a) * d) * k, rr.Y + rr.Height / 2 + (int)(Math.Sin(a) * d) * k / 2, k, k); } }); }
                         break;
                     case Tool.Zoom:
-                        for (int i = 0; i < 4; i++) { int z = new[] { 1, 2, 6, 8 }[i]; Option(g, inner, i, 4, z == p.zoom, (gg, rr, sel) => TextRenderer.DrawText(gg, z + "x", Look.UI, rr, sel ? Color.White : Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter)); }
+                        for (int i = 0; i < 4; i++) { int z = new[] { 1, 2, 6, 8 }[i]; Option(g, inner, i, 4, z == p.zoom, (gg, rr, sel) => Text95.Draw(gg, z + "x", Look.UI, sel ? Color.White : Color.Black, rr, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter)); }
                         break;
                 }
             }

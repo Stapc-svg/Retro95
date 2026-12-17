@@ -325,14 +325,14 @@ namespace Retro95
                     if (g.mine[x, y]) { DrawMine(gr, r); return; }
                     if (g.mark[x, y] == 1) { DrawMine(gr, r); using (var p = new Pen(Color.Red, 2 * k)) { gr.DrawLine(p, r.X + 3 * k, r.Y + 3 * k, r.Right - 3 * k, r.Bottom - 3 * k); gr.DrawLine(p, r.Right - 3 * k, r.Y + 3 * k, r.X + 3 * k, r.Bottom - 3 * k); } return; }
                     int n = g.Count(x, y);
-                    if (n > 0) TextRenderer.DrawText(gr, n.ToString(), numFont, new Rectangle(r.X + k, r.Y + k, r.Width, r.Height), numberColors[n], TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    if (n > 0) Text95.Draw(gr, n.ToString(), numFont, numberColors[n], new Rectangle(r.X + k, r.Y + k, r.Width, r.Height), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     return;
                 }
                 using (var b = new SolidBrush(Look.Face)) gr.FillRectangle(b, r);
                 Look.Ring(gr, r, Look.White, Look.Shadow);
                 Look.Ring(gr, Rectangle.Inflate(r, -k, -k), Look.White, Look.Shadow);
                 if (g.mark[x, y] == 1) DrawFlag(gr, r);
-                else if (g.mark[x, y] == 2) TextRenderer.DrawText(gr, "?", numFont, r, Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                else if (g.mark[x, y] == 2) Text95.Draw(gr, "?", numFont, Color.Black, r, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
             static void DrawMine(Graphics gr, Rectangle r)
             {

@@ -9,6 +9,7 @@ namespace Retro95
 {
     internal static class Native
     {
+        [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr h);
         public static readonly bool IsWindows = Environment.OSVersion.Platform == PlatformID.Win32NT;
 
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);

@@ -184,8 +184,8 @@ namespace Retro95
             text = it.Name;
             int maxW = it.Cell.Width - Look.P(4);
             var flags = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-            var sz = TextRenderer.MeasureText(g, text, Look.UI, new Size(maxW, 1000), flags);
-            int lineH = TextRenderer.MeasureText(g, "Ag", Look.UI).Height;
+            var sz = Text95.Measure(text, Look.UI, new Size(maxW, 1000), flags);
+            int lineH = Text95.Measure("Ag", Look.UI).Height;
             int h = it.Selected ? sz.Height : Math.Min(sz.Height, lineH * 2);
             int w = Math.Min(maxW, sz.Width) + Look.P(2);
             var ir = IconRect(it);
@@ -236,7 +236,7 @@ namespace Retro95
                 var flags = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
                 if (it.Selected) using (var b = new SolidBrush(Look.Navy)) g.FillRectangle(b, lr);
                 else if (wallpaper != null && !Prefs.Get("Wallpaper", "").StartsWith("pattern:")) using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, lr);
-                TextRenderer.DrawText(g, text, Look.UI, lr, Color.White, flags);
+                Text95.Draw(g, text, Look.UI, Color.White, lr, flags);
                 if (i == focusIndex && ContainsFocus) Look.Focus(g, lr);
             }
             if (band.Width > 0 && band.Height > 0)

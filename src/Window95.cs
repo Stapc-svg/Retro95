@@ -34,6 +34,7 @@ namespace Retro95
             int k = cascade++ % 8;
             Location = new Point(wa.X + Look.P(30) + k * step, wa.Y + Look.P(20) + k * step);
             SetStyle(ControlStyles.ResizeRedraw, true);
+            Text95.Hook(this);
         }
 
         public string IconName

@@ -139,6 +139,7 @@ namespace Retro95
             }) { IsBackground = true };
             reloadThread.Start();
 
+            try { Directory.CreateDirectory(Classic.DefaultFolder); } catch { }
             SystemEvents.SessionEnding += delegate { Cleanup(); };
             if (Prefs.Get("Sound", true)) Chime.Play();
             if (!Prefs.Get("Welcomed", false)) { Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); }); }
@@ -148,6 +149,7 @@ namespace Retro95
         public void Reload()
         {
             Prefs.Load();
+            Icons.Reset();
             if (Prefs.Get("Desktop", true))
             {
                 if (Desk == null || Desk.IsDisposed) { Desk = new Desktop(this); Desk.Show(); }
