@@ -381,7 +381,7 @@ namespace Retro95
 
         public ScrollMenu()
         {
-            repeat.Tick += delegate { if (repeatDir != 0) Scroll(repeatDir); };
+            repeat.Tick += delegate { if (repeatDir != 0) ScrollBy(repeatDir); };
         }
 
         protected override void OnOpening(System.ComponentModel.CancelEventArgs e)
@@ -423,7 +423,7 @@ namespace Retro95
             Invalidate();
         }
 
-        bool Scroll(int by)
+        bool ScrollBy(int by)
         {
             int was = first;
             first = Math.Max(0, Math.Min(MaxFirst, first + by));
@@ -451,7 +451,7 @@ namespace Retro95
         {
             if (!bar || delta == 0) return;
             int lines = Math.Max(1, SystemInformation.MouseWheelScrollLines * Math.Abs(delta) / 120);
-            Scroll(delta > 0 ? -lines : lines);
+            ScrollBy(delta > 0 ? -lines : lines);
         }
 
         Rectangle Track
@@ -506,13 +506,13 @@ namespace Retro95
             if (!OnBar(e.Location)) { base.OnMouseDown(e); return; }
             if (e.Button != MouseButtons.Left) return;
             Capture = true;
-            if (UpArrow.Contains(e.Location)) { repeatDir = -1; Scroll(-1); repeat.Start(); }
-            else if (DownArrow.Contains(e.Location)) { repeatDir = 1; Scroll(1); repeat.Start(); }
+            if (UpArrow.Contains(e.Location)) { repeatDir = -1; ScrollBy(-1); repeat.Start(); }
+            else if (DownArrow.Contains(e.Location)) { repeatDir = 1; ScrollBy(1); repeat.Start(); }
             else
             {
                 var th = Thumb;
                 if (th.Contains(e.Location)) dragOffset = e.Y - th.Y;
-                else Scroll(e.Y < th.Y ? -(fits - 1) : fits - 1);   // a page at a time
+                else ScrollBy(e.Y < th.Y ? -(fits - 1) : fits - 1);   // a page at a time
             }
             Invalidate();
         }
@@ -524,7 +524,7 @@ namespace Retro95
                 var t = Track;
                 int top = t.Y + BarW, room = t.Height - 2 * BarW - Thumb.Height;
                 int want = room <= 0 ? 0 : (int)Math.Round((double)(e.Y - dragOffset - top) / room * MaxFirst);
-                Scroll(Math.Max(0, Math.Min(MaxFirst, want)) - first);
+                ScrollBy(Math.Max(0, Math.Min(MaxFirst, want)) - first);
                 return;
             }
             if (OnBar(e.Location) || repeatDir != 0) return;

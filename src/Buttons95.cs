@@ -253,7 +253,7 @@ namespace Retro95
             {
                 // the whole title bar, from the window's left edge to its right edge
                 var fr = Frame(h);
-                o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, 18 * o.Scale)));
+                o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, 18 * o.BarScale)));
             }
             else
             {
@@ -326,7 +326,7 @@ namespace Retro95
             int bs = Look.S;
             Font titleFont;
             /// <summary>The pixel size of the 1995 drawing on this overlay (2 = every 1995 pixel is 2x2).</summary>
-            public int Scale { get { return bs; } }
+            public int BarScale { get { return bs; } }
             public void SetScale(int v)
             {
                 if (v < 1) v = 1;

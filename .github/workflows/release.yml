@@ -51,7 +51,17 @@ jobs:
           ### Latest change
           $log
           "@
-          gh release delete version_beta --cleanup-tag --yes 2>$null
-          $global:LASTEXITCODE = 0
-          gh release create version_beta build\Retro95-Setup.exe build\Retro95.exe `
-            --title version_beta --prerelease --target "${{ github.sha }}" --notes $notes
+          # Update the release in place (replacing its files) rather than deleting and recreating it:
+          # deleting sometimes fails, and then creating fails because the release is still there.
+          gh release view version_beta *> $null
+          if ($LASTEXITCODE -eq 0) {
+            git tag -f version_beta "${{ github.sha }}"
+            git push -f origin refs/tags/version_beta
+            gh release upload version_beta build\Retro95-Setup.exe build\Retro95.exe --clobber
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            gh release edit version_beta --title version_beta --prerelease --notes $notes
+          } else {
+            $global:LASTEXITCODE = 0
+            gh release create version_beta build\Retro95-Setup.exe build\Retro95.exe `
+              --title version_beta --prerelease --target "${{ github.sha }}" --notes $notes
+          }
