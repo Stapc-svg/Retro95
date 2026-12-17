@@ -142,7 +142,7 @@ namespace Retro95
             Call(e, "Up");
             Check(list.Items.Count == 4, "up again");
             e.Navigate(Shell.ControlPanel, true);
-            Check(list.Items.Count == 15, "control panel items");
+            Check(list.Items.Count == 16, "control panel items");
             e.Navigate(Shell.MyComputer, true);
             Check(list.Items.Count >= 3, "my computer");
             e.Dispose();
