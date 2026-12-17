@@ -82,7 +82,9 @@ namespace Retro95
                 case "closeprogram": f = new CloseProgram(null); break;
                 case "datetime": f = new DateTimeProperties(); break;
                 case "volume": f = new VolumeControl(); break;
-                case "system": f = new SystemProperties(); break;
+                case "system": f = new SystemProperties(arg); break;
+                case "settings": f = Settings95.Make(arg); if (f == null) { Dialogs.Message(null, "Cannot find the settings '" + arg + "'.", "Retro95", "error"); return 1; } break;
+                case "taskbar": f = Dialogs.TaskbarProperties(null); break;
                 case "about": Dialogs.About(null); return 0;
                 default: Dialogs.Message(null, "Cannot find the program '" + name + "'.", "Retro95", "error"); return 1;
             }
@@ -180,8 +182,37 @@ namespace Retro95
             diag.Tick += delegate { diag.Stop(); diag.Dispose(); LogState(); };
             diag.Start();
             SystemEvents.SessionEnding += delegate { Cleanup(); };
-            if (Prefs.Get("Sound", true)) Chime.Play();
+            Sounds.Play("start");
             if (!Prefs.Get("Welcomed", false)) { Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); }); }
+            else if (Native.IsWindows && !Prefs.Get("IconPackAsked", false)) OfferIconPack();
+        }
+
+        /// <summary>If an icon pack is waiting in Downloads (and no icons are set up yet), offers to use it, once.</summary>
+        void OfferIconPack()
+        {
+            var t = new Thread(delegate ()
+            {
+                string pack = null;
+                try
+                {
+                    bool empty = !Directory.Exists(Classic.DefaultFolder) || Directory.GetFiles(Classic.DefaultFolder).Length == 0;
+                    if (empty && Prefs.Get("IconFolder", "").Length == 0) pack = Classic.FindPack();
+                }
+                catch { }
+                if (pack == null) return;
+                try
+                {
+                    invoker.BeginInvoke((MethodInvoker)delegate
+                    {
+                        Prefs.Set("IconPackAsked", true);
+                        if (!Dialogs.YesNo(null, "Retro95 found an icon pack in your Downloads folder:\n\n" + Path.GetFileName(pack) + "\n\nDo you want to use its icons in Retro95?", "Icons", "question")) return;
+                        try { int n = Classic.ImportPack(pack); Program.Log("Imported " + n + " icons from " + pack); Reload(); }
+                        catch (Exception ex) { Dialogs.Message(null, "The icon pack couldn't be read.\n\n" + ex.Message, "Icons", "error"); }
+                    });
+                }
+                catch { }
+            }) { IsBackground = true };
+            t.Start();
         }
 
         /// <summary>Another Retro95 window (Display Properties...) changed the settings: show the changes.</summary>
@@ -238,7 +269,7 @@ namespace Retro95
             if (start != null) { start.Dispose(); start = null; }
             if (Native.IsWindows) Native.Activate(Bar.Handle);
             start = new StartMenu(this);
-            start.Opened += delegate { startOpen = true; Bar.Invalidate(); };
+            start.Opened += delegate { startOpen = true; Bar.Invalidate(); Sounds.Play("menu"); };
             start.Closed += delegate { startOpen = false; Bar.Invalidate(); };
             Point p; Bar.StartRect(out p);
             start.Show(new Point(p.X, Bar.Top + Look.P(2)), ToolStripDropDownDirection.AboveRight);
@@ -251,6 +282,7 @@ namespace Retro95
         public void CloseShell()
         {
             CloseStartMenu();
+            if (Sounds.Enabled("exit")) { Sounds.Play("exit"); Bar.Hide(); Application.DoEvents(); Thread.Sleep(1400); }
             invoker.BeginInvoke((MethodInvoker)delegate { ExitThread(); });
         }
 
@@ -306,10 +338,11 @@ namespace Retro95
                 winKey = Prefs.Get("WinKey", true);
                 shotKeys = Prefs.Get("ClassicScreenshot", true);
                 sysKeys = SystemApps.On;
-                return winKey || shotKeys || sysKeys;
+                volKeys = Sounds.On;
+                return winKey || shotKeys || sysKeys || volKeys;
             }
         }
-        bool winKey = true, shotKeys = true, sysKeys = true;
+        bool winKey = true, shotKeys = true, sysKeys = true, volKeys = true;
 
         void InstallHook()
         {
@@ -340,6 +373,8 @@ namespace Retro95
                 bool injected = (k.flags & 0x10) != 0;
                 bool ctrl = Native.GetAsyncKeyState(0x11) < 0, alt = Native.GetAsyncKeyState(0x12) < 0, shift = Native.GetAsyncKeyState(0x10) < 0;
                 bool winHeld = Native.GetAsyncKeyState(0x5B) < 0 || Native.GetAsyncKeyState(0x5C) < 0;
+                // the volume keys: Windows changes the volume, Retro95 rings the 1995 "ding" at the new level
+                if (volKeys && up && (k.vkCode == 0xAE || k.vkCode == 0xAF)) Sounds.VolumeDing();
                 if (!injected && shotKeys)
                 {
                     // Print Screen: the whole screen; Alt+Print Screen: the active window
@@ -552,6 +587,7 @@ namespace Retro95
         {
             try
             {
+                Sounds.Play("open");
                 var psi = new ProcessStartInfo(file) { UseShellExecute = true };
                 if (!string.IsNullOrEmpty(args)) psi.Arguments = args;
                 try { string dir = Path.GetDirectoryName(file); if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) psi.WorkingDirectory = dir; } catch { }
@@ -568,6 +604,7 @@ namespace Retro95
         /// <summary>Starts one of Retro95's own programs in its own process.</summary>
         public static void RunApp(string name, string arg)
         {
+            Sounds.Play("open");
             try
             {
                 string a = "--app " + name;
@@ -611,43 +648,4 @@ namespace Retro95
         }
     }
 
-    /// <summary>A short made-up start-up chime (synthesized, so no sound file is needed).</summary>
-    internal static class Chime
-    {
-        public static void Play()
-        {
-            var t = new Thread(delegate ()
-            {
-                try
-                {
-                    const int rate = 22050;
-                    double[] notes = { 261.63, 392.00, 523.25, 659.25, 783.99 };   // C4 G4 C5 E5 G5
-                    double[] starts = { 0.0, 0.18, 0.36, 0.54, 0.80 };
-                    int n = (int)(rate * 3.2);
-                    var samples = new double[n];
-                    for (int k = 0; k < notes.Length; k++)
-                    {
-                        int s0 = (int)(starts[k] * rate);
-                        for (int i = s0; i < n; i++)
-                        {
-                            double tt = (i - s0) / (double)rate;
-                            double env = Math.Min(1, tt * 40) * Math.Exp(-tt * (k == notes.Length - 1 ? 1.2 : 2.0));
-                            double f = notes[k];
-                            samples[i] += env * (Math.Sin(2 * Math.PI * f * tt) + 0.35 * Math.Sin(4 * Math.PI * f * tt) + 0.12 * Math.Sin(6 * Math.PI * f * tt) + 0.2 * Math.Sin(2 * Math.PI * f * 1.003 * tt));
-                        }
-                    }
-                    var ms = new MemoryStream();
-                    var bw = new BinaryWriter(ms);
-                    bw.Write(new[] { 'R', 'I', 'F', 'F' }); bw.Write(36 + n * 2); bw.Write(new[] { 'W', 'A', 'V', 'E' });
-                    bw.Write(new[] { 'f', 'm', 't', ' ' }); bw.Write(16); bw.Write((short)1); bw.Write((short)1); bw.Write(rate); bw.Write(rate * 2); bw.Write((short)2); bw.Write((short)16);
-                    bw.Write(new[] { 'd', 'a', 't', 'a' }); bw.Write(n * 2);
-                    for (int i = 0; i < n; i++) bw.Write((short)Math.Max(-32000, Math.Min(32000, samples[i] * 5200)));
-                    ms.Position = 0;
-                    using (var p = new System.Media.SoundPlayer(ms)) p.PlaySync();
-                }
-                catch { }
-            }) { IsBackground = true };
-            t.Start();
-        }
-    }
 }

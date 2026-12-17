@@ -454,21 +454,28 @@ namespace Retro95
         IEnumerable<Entry> ControlPanelItems()
         {
             Func<string, string, string, Action, Entry> a = (n, icon, desc, run) => new Entry { Kind = Kind.Applet, Name = n, Extra = desc, Run = run, Type = icon };
-            yield return a("Accessibility Options", "access", "Changes accessibility options for your system.", delegate { Shell.Launch("ms-settings:easeofaccess", ""); });
-            yield return a("Add/Remove Programs", "programs", "Installs and removes programs.", delegate { Shell.Launch("control.exe", "appwiz.cpl"); });
-            yield return a("Date/Time", "clock", "Changes date, time and time zone information.", delegate { if (SystemApps.On) Shell.RunApp("datetime", ""); else Shell.Launch("control.exe", "timedate.cpl"); });
+            Func<string, Action> sheet = key => delegate { Settings95.Open(key, ""); };
+            yield return a("Accessibility Options", "access", "Changes accessibility options for your system.", sheet("access"));
+            yield return a("Add/Remove Programs", "programs", "Installs and removes programs and chooses what starts with Windows.", sheet("apps"));
+            yield return a("Bluetooth & Devices", "devices", "Bluetooth, printers, AutoPlay and the devices connected to your computer.", sheet("devices"));
+            yield return a("Date/Time", "clock", "Changes date, time and time zone information.", delegate { Shell.RunApp("datetime", ""); });
             yield return a("Display", "display", "Changes the desktop background and appearance.", delegate { Shell.RunApp("display", ""); });
             yield return a("Fonts", "fonts", "Views, adds and removes fonts.", delegate { Navigate(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), true); });
-            yield return a("Keyboard", "keyboard", "Changes keyboard settings.", delegate { Shell.Launch("control.exe", "main.cpl @1"); });
-            yield return a("Mouse", "mouse", "Changes mouse settings.", delegate { Shell.Launch("control.exe", "main.cpl"); });
-            yield return a("Network", "network", "Configures network hardware and software.", delegate { Shell.Launch("control.exe", "ncpa.cpl"); });
-            yield return a("Power", "power", "Changes power-saving settings.", delegate { Shell.Launch("control.exe", "powercfg.cpl"); });
-            yield return a("Printers", "printers", "Adds, removes and changes printer settings.", delegate { Shell.Launch("ms-settings:printers", ""); });
-            yield return a("Regional Settings", "regional", "Changes number, currency, time and date formats.", delegate { Shell.Launch("control.exe", "intl.cpl"); });
-            yield return a("Sounds", "sound", "Changes the sounds and audio devices.", delegate { Shell.Launch("control.exe", "mmsys.cpl"); });
-            yield return a("System", "system", "Provides system information and changes advanced settings.", delegate { if (SystemApps.On) Shell.RunApp("system", ""); else Shell.Launch("control.exe", "sysdm.cpl"); });
-            yield return a("Volume Control", "sound", "Changes the volume of the speakers and of each program.", delegate { if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); });
+            yield return a("Game Controllers", "joystick", "Game Mode, Game Bar, captures and game controllers.", sheet("gaming"));
+            yield return a("Keyboard", "keyboard", "Changes keyboard settings.", sheet("keyboard"));
+            yield return a("Mouse", "mouse", "Changes mouse settings.", sheet("mouse"));
+            yield return a("Network", "network", "Wi-Fi, network adapters and internet settings.", sheet("network"));
+            yield return a("Personalization", "display", "Dark mode, colors, background, Start and taskbar.", sheet("personalize"));
+            yield return a("Power", "power", "Changes power-saving settings and shows the battery.", sheet("power"));
+            yield return a("Printers", "printers", "Adds, removes and changes printer settings.", delegate { Settings95.Open("devices", "Printers"); });
+            yield return a("Privacy & Security", "key", "Chooses what apps may use, and Windows Security.", sheet("privacy"));
+            yield return a("Regional Settings", "regional", "Changes language, number, currency, time and date formats, and the time zone.", sheet("regional"));
+            yield return a("Sounds", "sound", "Changes the sounds, the speakers and the microphone.", sheet("sounds"));
+            yield return a("System", "system", "Provides system information and changes advanced settings.", delegate { Shell.RunApp("system", ""); });
             yield return a("Taskbar", "taskbar", "Changes the Retro95 taskbar and Start menu.", delegate { Dialogs.TaskbarProperties(null); });
+            yield return a("Users", "users", "Your account, sign-in, other users and backup.", sheet("users"));
+            yield return a("Volume Control", "sound", "Changes the volume of the speakers and of each program.", delegate { Shell.RunApp("volume", ""); });
+            yield return a("Windows Update", "update", "Checks for updates and shows the update history.", sheet("update"));
             yield return a("Windows Settings", "settings", "Opens the Windows 11 Settings app.", delegate { Shell.Launch("ms-settings:", ""); });
         }
 
@@ -791,7 +798,7 @@ namespace Retro95
         }
         void EmptyRecycleBin()
         {
-            try { Native.SHEmptyRecycleBin(Handle, null, 0); } catch { }
+            try { if (Native.SHEmptyRecycleBin(Handle, null, 4) == 0) Sounds.Play("recycle"); } catch { }
             RefreshView(false);
         }
 

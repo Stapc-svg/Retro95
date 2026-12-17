@@ -249,9 +249,10 @@ namespace Retro95
         public void ToggleMaximize()
         {
             if (!HasMaximize) return;
-            if (WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+            if (WindowState == FormWindowState.Maximized) { Sounds.Play("restore"); WindowState = FormWindowState.Normal; }
             else
             {
+                Sounds.Play("maximize");
                 UpdateMaxBounds();
                 WindowState = FormWindowState.Maximized;
             }

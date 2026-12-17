@@ -142,7 +142,7 @@ namespace Retro95
             Call(e, "Up");
             Check(list.Items.Count == 4, "up again");
             e.Navigate(Shell.ControlPanel, true);
-            Check(list.Items.Count == 16, "control panel items");
+            Check(list.Items.Count == 22, "control panel items");
             e.Navigate(Shell.MyComputer, true);
             Check(list.Items.Count >= 3, "my computer");
             e.Dispose();
@@ -159,11 +159,25 @@ namespace Retro95
             a = new object[] { "notepad readme.txt", null, null };
             split.Invoke(null, a);
             Check((string)a[1] == "notepad" && (string)a[2] == "readme.txt", "run: program + argument");
-            var wild = typeof(FindFiles).GetMethod("Wild", BindingFlags.NonPublic | BindingFlags.Static);
-            var rx = (System.Text.RegularExpressions.Regex)wild.Invoke(null, new object[] { "*.txt" });
-            Check(rx.IsMatch("Readme.TXT") && !rx.IsMatch("a.txt.bak"), "find: *.txt");
-            rx = (System.Text.RegularExpressions.Regex)wild.Invoke(null, new object[] { "report" });
-            Check(rx.IsMatch("my report 2024.doc"), "find: plain word means contains");
+            var mt = typeof(FindFiles).GetNestedType("Matcher", BindingFlags.NonPublic);
+            Func<string, string, bool> match = (pattern, name) =>
+            {
+                var m = Activator.CreateInstance(mt, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new object[] { pattern }, null);
+                return (bool)mt.GetMethod("IsMatch").Invoke(m, new object[] { name });
+            };
+            Check(match("*.txt", "Readme.TXT") && !match("*.txt", "a.txt.bak"), "find: *.txt");
+            Check(match("report", "my report 2024.doc"), "find: plain word means contains");
+            Check(match("clock broken", "broken_clocks.ogg") && !match("clock alarm", "broken_clocks.ogg"), "find: every word, any order");
+            Check(SettingsIndex.Pages.Count > 90 && SettingsIndex.All.Any(h => h.Name == "Printers & scanners"), "settings index");
+            var wav = typeof(Sounds).GetMethod("Make", BindingFlags.NonPublic | BindingFlags.Static);
+            foreach (var e in Sounds.Events) Check(wav.Invoke(null, new object[] { e[0] }) is byte[], "sound " + e[0]);
+            foreach (var sh in Settings95.Sheets)
+            {
+                var form = Settings95.Make(sh[0]);
+                Check(form != null, "settings sheet " + sh[0]);
+                if (form != null) { form.CreateControl(); form.Dispose(); }
+            }
+            var sp = new SystemProperties("Options"); sp.CreateControl(); sp.Dispose();
             Check(FileOps.Size(500) == "500 bytes" && FileOps.Size(2048) == "2KB" && FileOps.Size(3 * 1048576) == "3.0MB", "sizes");
             foreach (var n in new[] { "computer", "folder", "recycle", "logo", "notepad", "paint", "mines" })
                 Check(Icons.Get(n, true).Width == 32 * Look.S, "icon " + n);

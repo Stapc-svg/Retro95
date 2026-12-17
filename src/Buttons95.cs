@@ -39,6 +39,7 @@ namespace Retro95
 
         readonly Shell shell;
         readonly Dictionary<IntPtr, Overlay> overlays = new Dictionary<IntPtr, Overlay>();
+        readonly Dictionary<IntPtr, Border> borders = new Dictionary<IntPtr, Border>();
         readonly HashSet<IntPtr> ours = new HashSet<IntPtr>();
         readonly Dictionary<uint, bool> skipPid = new Dictionary<uint, bool>();
         readonly WinEventProc proc;
@@ -77,7 +78,8 @@ namespace Retro95
             timer.Stop(); timer.Dispose();
             sampler.Stop(); sampler.Dispose();
             foreach (var o in overlays.Values) o.Close();
-            overlays.Clear(); ours.Clear();
+            foreach (var b in borders.Values) b.Close();
+            overlays.Clear(); borders.Clear(); ours.Clear();
         }
 
         void OnEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
@@ -93,7 +95,8 @@ namespace Retro95
                 }
                 if (ev == EVENT_OBJECT_LOCATIONCHANGE)
                 {
-                    if (overlays.TryGetValue(hwnd, out o)) Sync(hwnd, o);
+                    Border bd;
+                    if (overlays.TryGetValue(hwnd, out o) && borders.TryGetValue(hwnd, out bd)) Sync(hwnd, o, bd);
                     return;
                 }
                 if (ev == EVENT_SYSTEM_FOREGROUND || ev == EVENT_SYSTEM_MOVESIZEEND || ev == EVENT_SYSTEM_MINIMIZEEND)
@@ -136,7 +139,9 @@ namespace Retro95
                         toSample.Add(h);
                         sampler.Stop(); sampler.Start();
                     }
-                    Sync(h, o);
+                    Border b;
+                    if (!borders.TryGetValue(h, out b)) { b = new Border(); borders[h] = b; ours.Add(b.Handle); }
+                    Sync(h, o, b);
                 }
                 foreach (var h in new List<IntPtr>(overlays.Keys))
                     if (!keep.Contains(h))
@@ -144,6 +149,8 @@ namespace Retro95
                         var o = overlays[h];
                         overlays.Remove(h); ours.Remove(o.Handle);
                         o.Close();
+                        Border b;
+                        if (borders.TryGetValue(h, out b)) { borders.Remove(h); ours.Remove(b.Handle); b.Close(); }
                     }
             }
             catch (Exception ex) { Program.Log(ex); }
@@ -235,45 +242,77 @@ namespace Retro95
             return sane ? Rectangle.Intersect(r, fr) : Rectangle.Empty;
         }
 
-        void Sync(IntPtr h, Overlay o)
+        void Sync(IntPtr h, Overlay o, Border b)
         {
-            if (!Native.IsWindow(h) || Native.IsIconic(h) || !Native.IsWindowVisible(h)) { o.Hide2(); return; }
+            if (!Native.IsWindow(h) || Native.IsIconic(h) || !Native.IsWindowVisible(h)) { o.Hide2(); b.Hide2(); return; }
             int style = Native.GetWindowLong(h, Native.GWL_STYLE);
             o.CanMin = (style & Native.WS_MINIMIZEBOX) != 0;
             o.CanMax = (style & Native.WS_MAXIMIZEBOX) != 0;
             o.Maximized = Native.IsZoomed(h);
-            var area = ButtonArea(h, o.CanMin || o.CanMax ? 3 : 1);
-            if (area.IsEmpty) { o.Hide2(); return; }   // Windows didn't say where the buttons are: leave the app alone
-            o.Active = Native.GetForegroundWindow() == h;
-            // 1995 buttons were 16x14 on a 18-pixel title bar: make them as big, next to the Windows 11 title bar, as they
-            // were next to the 1995 one (Windows 11's bar is much taller, so pixel-for-pixel copies looked tiny)
-            o.SetScale(Math.Max(Look.S, ((area.Height + o.Extra) * 3 / 4 + 7) / 14));
-            o.Full = Prefs.Get("ClassicTitles", true) && StandardCaption(h, area);
-            if (o.Full)
-            {
-                // the whole title bar, from the window's left edge to its right edge
-                var fr = Frame(h);
-                o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, 18 * o.BarScale)));
-            }
-            else
-            {
-                // some apps draw their own, taller title bar: cover their buttons all the way down
-                if (o.Extra > 0) area.Height += o.Extra;
-                o.Place(area);
-            }
+            var fr = Frame(h);
+            int dpi = 96;
+            try { dpi = (int)GetDpiForWindow(h); } catch { }
+            if (dpi <= 0) dpi = 96;
 
-            // keep it directly above its window: windows on top of the app also cover its buttons
-            IntPtr prev = Native.GetWindow(h, GW_HWNDPREV);
-            if (prev != o.Handle)
+            // the 1995 window frame all the way around (not on maximized windows: they have no frame)
+            bool showBorder = Prefs.Get("ClassicBorders", true) && !o.Maximized;
+            var area = ButtonArea(h, o.CanMin || o.CanMax ? 3 : 1);
+            bool showTitle = !area.IsEmpty;   // if Windows didn't say where the buttons are, leave the title bar alone
+            if (showTitle)
             {
-                bool top = (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
-                bool prevTop = prev != IntPtr.Zero && (Native.GetWindowLong(prev, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
-                IntPtr after = prev == IntPtr.Zero ? (top ? Native.HWND_TOPMOST : HWND_TOP) : (prevTop && !top ? HWND_TOP : prev);
-                if (!top && (Native.GetWindowLong(o.Handle, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0)
-                    Native.SetWindowPos(o.Handle, new IntPtr(-2), 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); // HWND_NOTOPMOST
-                Native.SetWindowPos(o.Handle, after, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+                o.Active = Native.GetForegroundWindow() == h;
+                // 1995 buttons were 16x14 on a 18-pixel title bar: make them as big, next to the Windows 11 title bar, as they
+                // were next to the 1995 one (Windows 11's bar is much taller, so pixel-for-pixel copies looked tiny)
+                o.SetScale(Math.Max(Look.S, ((area.Height + o.Extra) * 3 / 4 + 7) / 14));
+                o.Full = Prefs.Get("ClassicTitles", true) && StandardCaption(h, area);
+                o.Bordered = showBorder;
+                if (o.Full)
+                    // the whole title bar, from the window's left edge to its right edge
+                    o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, 18 * o.BarScale)));
+                else
+                {
+                    // some apps draw their own, taller title bar: cover their buttons all the way down
+                    if (o.Extra > 0) area.Height += o.Extra;
+                    o.Place(area);
+                }
             }
-            o.Show2();
+            else o.Hide2();
+            if (showBorder) b.Place(fr, showTitle ? o.BarScale : Math.Max(Look.S, (dpi + 48) / 96), 8 * dpi / 96);
+            else b.Hide2();
+
+            // keep them directly above their window, title bar on top: windows on top of the app also cover them
+            var chain = new List<Form>();
+            if (showTitle) chain.Add(o);
+            if (showBorder) chain.Add(b);
+            KeepAbove(h, chain);
+            if (showTitle) o.Show2();
+            if (showBorder) b.Show2();
+        }
+
+        /// <summary>Puts the overlays straight above their window in the window stack (first one on top).</summary>
+        void KeepAbove(IntPtr h, List<Form> chain)
+        {
+            if (chain.Count == 0) return;
+            IntPtr below = h;
+            bool right = true;
+            for (int i = chain.Count - 1; i >= 0 && right; i--)
+            {
+                if (Native.GetWindow(below, GW_HWNDPREV) != chain[i].Handle) right = false;
+                below = chain[i].Handle;
+            }
+            if (right) return;
+            IntPtr prev = Native.GetWindow(h, GW_HWNDPREV);
+            while (prev != IntPtr.Zero && ours.Contains(prev)) prev = Native.GetWindow(prev, GW_HWNDPREV);
+            bool top = (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
+            bool prevTop = prev != IntPtr.Zero && (Native.GetWindowLong(prev, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
+            IntPtr after = prev == IntPtr.Zero ? (top ? Native.HWND_TOPMOST : HWND_TOP) : (prevTop && !top ? HWND_TOP : prev);
+            for (int i = 0; i < chain.Count; i++)
+            {
+                var f = chain[i];
+                if (!top && (Native.GetWindowLong(f.Handle, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0)
+                    Native.SetWindowPos(f.Handle, new IntPtr(-2), 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); // HWND_NOTOPMOST
+                Native.SetWindowPos(f.Handle, i == 0 ? after : chain[i - 1].Handle, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            }
         }
 
         /// <summary>True if Windows draws this window's title bar. Apps that draw their own (tabs or menus in the
@@ -304,7 +343,8 @@ namespace Retro95
                     var b = o.Bounds;
                     uint c = GetPixel(dc, b.Left - Look.P(3), b.Top + b.Height / 2);
                     if (c != 0xFFFFFFFF) o.SetBack(Color.FromArgb((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF)));
-                    if (o.MeasurePeek()) Sync(h, o);
+                    Border bd;
+                    if (o.MeasurePeek() && borders.TryGetValue(h, out bd)) Sync(h, o, bd);
                 }
             }
             finally { ReleaseDC(IntPtr.Zero, dc); toSample.Clear(); }
@@ -320,6 +360,9 @@ namespace Retro95
             string title = "";
             public bool Full { get { return full; } set { if (full != value) { full = value; Invalidate(); } } }
             public bool Active { get { return activeNow; } set { if (activeNow != value) { activeNow = value; Invalidate(); } } }
+            bool bordered;
+            /// <summary>The 1995 frame around the whole window is showing: the title bar leaves the edges to it.</summary>
+            public bool Bordered { get { return bordered; } set { if (bordered != value) { bordered = value; Invalidate(); } } }
             public void SetTitle(string t) { if (t == null) t = ""; if (t != title) { title = t; Invalidate(); } }
             Color back = Look.Face;
             int down = -1; bool inside;
@@ -436,7 +479,7 @@ namespace Retro95
             public void SetBack(Color c) { if (c != back) { back = c; BackColor = c; Invalidate(); } }
 
             /// <summary>The navy bar (full mode): inside a 3-pixel grey window edge.</summary>
-            Rectangle Bar { get { int f = 3 * bs; return new Rectangle(f, f, Math.Max(0, ClientSize.Width - f * 2), Math.Max(0, ClientSize.Height - f)); } }
+            Rectangle Bar { get { int f = (bordered ? 1 : 3) * bs; return new Rectangle(f, f, Math.Max(0, ClientSize.Width - f * 2), Math.Max(0, ClientSize.Height - f)); } }
             Rectangle IconRect { get { var t = Bar; int sz = Math.Min(16 * bs, t.Height - 2 * bs); return new Rectangle(t.X + 2 * bs, t.Y + (t.Height - sz) / 2, sz, sz); } }
 
             Rectangle ButtonRect(int which)
@@ -475,12 +518,14 @@ namespace Retro95
             {
                 var all = ClientRectangle;
                 using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, all);
-                // the raised window edge (top and sides; the app's own border carries on below)
                 int s = bs;
+                if (!bordered)
+                {
                 using (var l = new SolidBrush(Look.Light)) { g.FillRectangle(l, 0, 0, all.Width, s); g.FillRectangle(l, 0, 0, s, all.Height); }
                 using (var w = new SolidBrush(Look.White)) { g.FillRectangle(w, s, s, all.Width - 2 * s, s); g.FillRectangle(w, s, s, s, all.Height); }
                 using (var d = new SolidBrush(Look.Dark)) g.FillRectangle(d, all.Width - s, 0, s, all.Height);
                 using (var sh = new SolidBrush(Look.Shadow)) g.FillRectangle(sh, all.Width - 2 * s, s, s, all.Height);
+                }
                 var t = Bar;
                 if (t.Width <= 0 || t.Height <= 0) return;
                 bool on = activeNow;
@@ -581,6 +626,7 @@ namespace Retro95
 
             void Command(int sc)
             {
+                if (sc == Native.SC_MAXIMIZE) Sounds.Play("maximize"); else if (sc == Native.SC_RESTORE) Sounds.Play("restore");
                 if (Native.PostMessage(target, Native.WM_SYSCOMMAND, new IntPtr(sc), IntPtr.Zero)) return;
                 // some windows ignore posted commands from other programs
                 if (sc == Native.SC_CLOSE) Native.PostMessage(target, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
@@ -592,6 +638,91 @@ namespace Retro95
                 var p = Cursor.Position;
                 Native.Activate(target);
                 Native.PostMessage(target, 0x313, IntPtr.Zero, new IntPtr((p.Y << 16) | (p.X & 0xFFFF))); // the window's own system menu
+            }
+        }
+            /// <summary>The 1995 window frame around another app's window: grey, raised, four pixels wide, square corners.
+        /// It sits mostly just outside the window and lets every click through, so the app can still be resized by its edges.</summary>
+        internal class Border : Form
+        {
+            [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+            int bs = 1;
+            Rectangle placed;
+
+            public Border()
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                BackColor = Look.Face;
+                Size = new Size(1, 1);
+                CreateHandle();
+                SetLayeredWindowAttributes(Handle, 0, 255, 2); // LWA_ALPHA: fully solid, but clicks pass through
+            }
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var cp = base.CreateParams;
+                    cp.Style = unchecked((int)0x80000000); // WS_POPUP
+                    cp.ExStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x80000 | 0x20; // WS_EX_LAYERED | WS_EX_TRANSPARENT
+                    return cp;
+                }
+            }
+            protected override bool ShowWithoutActivation { get { return true; } }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = new IntPtr(Native.MA_NOACTIVATE); return; }
+                if (m.Msg == 0x84) { m.Result = new IntPtr(-1); return; } // WM_NCHITTEST: HTTRANSPARENT
+                base.WndProc(ref m);
+            }
+
+            /// <summary>Frames the window's visible rectangle; scale = size of a 1995 pixel; radius = Windows 11's corner rounding.</summary>
+            public void Place(Rectangle frame, int scale, int radius)
+            {
+                int outside = 3 * scale;
+                var r = Rectangle.Inflate(frame, outside, outside);
+                if (r == placed && scale == bs) return;
+                bool resized = r.Size != placed.Size || scale != bs;
+                placed = r; bs = scale;
+                if (resized)
+                {
+                    // a ring: everything except the window's own (rounded) inside, so its square corners fill the round ones
+                    var inner = new Rectangle(outside + scale, outside + scale, frame.Width - 2 * scale, frame.Height - 2 * scale);
+                    var reg = new Region(new Rectangle(0, 0, r.Width, r.Height));
+                    if (inner.Width > 0 && inner.Height > 0)
+                        using (var path = Rounded(inner, Math.Max(0, radius - scale))) reg.Exclude(path);
+                    var old = Region;
+                    Region = reg;
+                    if (old != null) old.Dispose();
+                }
+                Native.SetWindowPos(Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+                if (resized) Invalidate();
+            }
+
+            static System.Drawing.Drawing2D.GraphicsPath Rounded(Rectangle r, int rad)
+            {
+                var p = new System.Drawing.Drawing2D.GraphicsPath();
+                if (rad <= 0) { p.AddRectangle(r); return p; }
+                int d = rad * 2;
+                p.AddArc(r.X, r.Y, d, d, 180, 90);
+                p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+                p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+                p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+                p.CloseFigure();
+                return p;
+            }
+
+            public void Show2() { if (!Visible) { Native.ShowWindow(Handle, Native.SW_SHOWNA); Visible = true; } }
+            public void Hide2() { if (Visible) Visible = false; }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                var all = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+                using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, all);
+                Look.Ring(g, all, Look.Light, Look.Dark, bs);
+                Look.Ring(g, Rectangle.Inflate(all, -bs, -bs), Look.White, Look.Shadow, bs);
             }
         }
     }

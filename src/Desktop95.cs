@@ -345,7 +345,7 @@ namespace Retro95
                 var m = Taskbar.NewMenu();
                 m.Items.Add(new ToolStripMenuItem("&Open", null, delegate { Open(it); }) { Font = Look.Bold });
                 m.Items.Add(new ToolStripMenuItem("&Explore", null, delegate { Shell.OpenExplorer(Shell.RecycleBin, true); }));
-                m.Items.Add(new ToolStripMenuItem("Empty Recycle &Bin", null, delegate { try { Native.SHEmptyRecycleBin(Handle, null, 0); } catch { } LoadItems(); }));
+                m.Items.Add(new ToolStripMenuItem("Empty Recycle &Bin", null, delegate { try { if (Native.SHEmptyRecycleBin(Handle, null, 4) == 0) Sounds.Play("recycle"); } catch { } LoadItems(); }));
                 m.Show(at);
             }
             else

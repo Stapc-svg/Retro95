@@ -93,6 +93,7 @@ namespace Retro95
                 Bitmap icon = null;
                 try { var ic = Native.WindowIcon(hwnd, false); if (ic != null) icon = ic.ToBitmap(); } catch { }
                 bool down = ev == EVENT_SYSTEM_MINIMIZESTART;
+                Sounds.Play(down ? "minimize" : "restore");
                 Zoom.Run(down ? caption : button, down ? button : caption, title, icon);
             }
             catch (Exception ex) { Program.Log(ex); }

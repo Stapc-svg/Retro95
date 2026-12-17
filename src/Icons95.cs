@@ -1128,6 +1128,11 @@ namespace Retro95
                 "................", ".kkkkkkkkkkkkk..", ".krrrrrrrrrrrk..", ".kkkkkkkkkkkkk..", ".kwwwwwwwwwwwk..",
                 ".kwkwkwkwkwkwk..", ".kwwwwwwwwwwwk..", ".kwkwkwkwkwkwk..", ".kwwwwwwwwwwwk..", ".kwkwkwkwkwkwk..",
                 ".kwwwwwwwwwwwk..", ".kwkwkwkwwwwwk..", ".kwwwwwwwwwwwk..", ".kkkkkkkkkkkkk..", "................", "................" } },
+            { "key", new[] { "................", "................", "..kkkk..........", ".kyyyyk.........", "kyykkyyk........", "kyk..kyk........", "kyk..kyk........", "kyykkyykkkkkkkk.", ".kyyyyyyyyyyyyyk", "..kkkkkkkYyyYyyk", "........kYkkYkk.", "........kk..k...", "................", "................", "................", "................" } },
+            { "update", new[] { "................", ".....kkkkkk.....", "...kkBbbbbBkk...", "..kBbbGGbbbbBk..", "..kbbGGGGbbbbk..", ".kbbbGGGbbbGbbk.", ".kbbbbGbbbGGGbk.", ".kbbbbbbbbbGGbk.", ".kbbbbbbbbbbbbk.", ".kbbGGbbbbbbbbk.", "..kbGGGbbbbbk...", "..kBbGbbbbk.Gk..", "...kkBbbbk.GGGk.", ".....kkkkkGGGGGk", "..........kkkkk.", "................" } },
+            { "users", new[] { "................", "....kkk.........", "...kyyyk........", "...kyyyk..kkk...", "...kyyyk.kyyyk..", "....kyk..kyyyk..", "..kkkkkkkkyyyk..", ".kBBBBBkkkkyk...", ".kBbbbBkGGGGGk..", ".kBbbbBkGllllGk.", ".kBbbbBkGllllGk.", ".kBbbbBkGllllGk.", ".kkkkkkkGllllGk.", "........kkkkkk..", "................", "................" } },
+            { "joystick", new[] { "................", "......kkk.......", ".....krrrk......", ".....krrrk......", "......krk.......", "......kdk.......", "......kdk.......", "......kdk.......", "..kkkkkdkkkkk...", ".kwwwwwwwwwwgk..", ".kwgggggggrgdk..", ".kwggggggggggdk.", ".kddddddddddddk.", "..kkkkkkkkkkkk..", "................", "................" } },
+            { "devices", new[] { "................", ".....kkkkkk.....", "....kbbbbbbk....", "...kbbbwbbbbk...", "...kbbbwwbbbk...", "...kbwbwbwbbk...", "...kbbwwwbbbk...", "...kbbbwbbbbk...", "...kbbwwwbbbk...", "...kbwbwbwbbk...", "...kbbbwwbbbk...", "...kbbbwbbbbk...", "....kbbbbbbk....", ".....kkkkkk.....", "................", "................" } },
         };
 
         static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
@@ -1365,6 +1370,99 @@ namespace Retro95
                 if (l[0] != IntPtr.Zero) DestroyIcon(l[0]);
                 if (sm[0] != IntPtr.Zero) DestroyIcon(sm[0]);
             }
+        }
+
+        /// <summary>Which icon of an icon pack (like the "win95-winxp_icons" collection) stands for each Retro95 icon.
+        /// Only the names are written here: the pictures come from the pack you have.</summary>
+        static readonly string[,] packNames =
+        {
+            { "blank", "w95_1" }, { "document", "w95_2" }, { "app", "w95_3" }, { "folder", "w95_4" }, { "folderopen", "w95_5" },
+            { "floppy", "w95_7" }, { "drive", "w95_9" }, { "netdrive", "w95_10" }, { "cdrom", "w95_12" }, { "computer", "w95_16" },
+            { "printer", "w95_17" }, { "network", "w95_18" }, { "programs", "w95_20" }, { "documents", "w95_21" }, { "settings", "w95_22" },
+            { "find", "w95_23" }, { "help", "w95_24" }, { "run", "w95_25" }, { "shutdown", "w95_28" }, { "recycle", "w95_32" },
+            { "recyclefull", "w95_33" }, { "control", "w95_36" }, { "printers", "w95_38" }, { "fonts", "w95_39" }, { "logo", "w95_40" },
+            { "notepad", "w98_notepad" }, { "write", "w98_write_wordpad" }, { "paint", "w98_paint_old" }, { "calc", "w98_calculator" },
+            { "mines", "w98_minesweeper" }, { "dos", "w98_ms-dos" }, { "explorer", "w98_computer_explorer" }, { "display", "w98_display_properties" },
+            { "clock", "w98_time_and_date" }, { "date", "w98_time_and_date" }, { "sound", "w98_loudspeaker_rays" }, { "system", "w98_computer_gear" },
+            { "regional", "w98_globe_map" }, { "access", "w98_accessibility" }, { "mouse", "w98_mouse" }, { "keyboard", "w98_keyboard" },
+            { "power", "w98_power_management" }, { "image", "w98_paint_file" }, { "info", "w98_msg_information" }, { "warning", "w98_msg_warning" },
+            { "question", "w98_msg_question" }, { "error", "w98_msg_error" }, { "key", "w98_key_padlock" }, { "update", "w98_windows_update_large" },
+            { "users", "w98_users" }, { "joystick", "w98_joystick" }, { "devices", "w98_hardware" }, { "taskbar", "w98_start_menu_shortcuts" },
+        };
+
+        /// <summary>A downloaded icon pack (a .zip, or the folder it was unpacked to) in your Downloads folder, if there is one.</summary>
+        public static string FindPack()
+        {
+            try
+            {
+                string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                if (!Directory.Exists(dl)) return null;
+                foreach (var f in Directory.GetFiles(dl, "*.zip"))
+                    if (Path.GetFileName(f).IndexOf("icons", StringComparison.OrdinalIgnoreCase) >= 0 && PackHas(f)) return f;
+                foreach (var d in Directory.GetDirectories(dl))
+                    if (Path.GetFileName(d).IndexOf("icons", StringComparison.OrdinalIgnoreCase) >= 0 && PackHas(d)) return d;
+            }
+            catch { }
+            return null;
+        }
+
+        static bool PackHas(string zipOrFolder)
+        {
+            try { return Entries(zipOrFolder, null).ContainsKey("w95_4.ico"); } catch { return false; }
+        }
+
+        /// <summary>The .ico files in a zip or a folder (and its subfolders), by file name; copies them to dest if given.</summary>
+        static Dictionary<string, string> Entries(string zipOrFolder, Dictionary<string, string> copy)
+        {
+            var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(zipOrFolder))
+            {
+                foreach (var f in Directory.GetFiles(zipOrFolder, "*.ico", SearchOption.AllDirectories))
+                {
+                    string n = Path.GetFileName(f);
+                    if (!r.ContainsKey(n)) r[n] = f;
+                    string to;
+                    if (copy != null && copy.TryGetValue(n, out to)) File.Copy(f, to, true);
+                }
+                return r;
+            }
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(zipOrFolder))
+                foreach (var e in zip.Entries)
+                {
+                    if (!e.Name.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) || e.Length > 1024 * 1024) continue;
+                    if (!r.ContainsKey(e.Name)) r[e.Name] = e.FullName;
+                    string to;
+                    if (copy != null && copy.TryGetValue(e.Name, out to))
+                        using (var src = e.Open())
+                        using (var dst = File.Create(to)) src.CopyTo(dst);
+                }
+            return r;
+        }
+
+        /// <summary>Copies the pack's icons, renamed to Retro95's names, into the icon folder. Returns how many.</summary>
+        public static int ImportPack(string zipOrFolder)
+        {
+            Directory.CreateDirectory(DefaultFolder);
+            var have = Entries(zipOrFolder, null);
+            var copy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var targets = new List<KeyValuePair<string, string>>();
+            for (int i = 0; i < packNames.GetLength(0); i++)
+            {
+                string file = packNames[i, 1] + ".ico";
+                if (!have.ContainsKey(file)) continue;
+                targets.Add(new KeyValuePair<string, string>(file, Path.Combine(DefaultFolder, packNames[i, 0] + ".ico")));
+            }
+            // one pack file can stand for two icons (clock and date): copy it once, then duplicate
+            foreach (var t in targets) if (!copy.ContainsKey(t.Key)) copy[t.Key] = t.Value;
+            Entries(zipOrFolder, copy);
+            foreach (var t in targets)
+            {
+                string first = copy[t.Key];
+                if (!string.Equals(first, t.Value, StringComparison.OrdinalIgnoreCase) && File.Exists(first)) File.Copy(first, t.Value, true);
+            }
+            Prefs.Set("IconFolder", "");
+            Icons.Reset();
+            return targets.Count;
         }
 
         /// <summary>A picture to use as the Start menu banner (banner.png / banner.bmp in the icon folder).</summary>

@@ -10,7 +10,7 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist build mkdir build
-"%CSC%" /nologo /target:winexe /optimize+ /win32icon:retro95.ico /out:build\Retro95.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.VisualBasic.dll /r:System.Management.dll src\*.cs
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:retro95.ico /out:build\Retro95.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.VisualBasic.dll /r:System.Management.dll /r:System.Data.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
 if errorlevel 1 (
   echo.
   echo Build failed.

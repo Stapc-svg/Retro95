@@ -212,7 +212,7 @@ namespace Retro95
         }
 
         // netsh prints "    SSID   : name" (the label "SSID" is the same in every language)
-        static string WifiStatus()
+        internal static string WifiStatus()
         {
             string s = Run("netsh.exe", "wlan show interfaces");
             if (s.Length == 0) return "Wi-Fi isn't available.";
@@ -230,7 +230,7 @@ namespace Retro95
             return "Connected to " + ssid + (signal != null ? " (signal " + signal + ")" : "");
         }
 
-        static List<string> WifiNetworks()
+        internal static List<string> WifiNetworks()
         {
             var list = new List<string>();
             string s = Run("netsh.exe", "wlan show networks");

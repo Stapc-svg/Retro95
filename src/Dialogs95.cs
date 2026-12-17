@@ -67,8 +67,9 @@ namespace Retro95
                 if (i == 0) f.AcceptButton = b;
                 if (results[i] == DialogResult.Cancel || results[i] == DialogResult.No || buttons.Length == 1) f.CancelButton = b;
             }
-            if (icon == "error" || icon == "warning") System.Media.SystemSounds.Hand.Play();
-            else if (icon == "question" || icon == "recycle") System.Media.SystemSounds.Question.Play();
+            if (icon == "error" || icon == "warning") Sounds.Play("chord");
+            else if (icon == "question" || icon == "recycle") Sounds.Play("question");
+            else if (icon == "info") Sounds.Play("asterisk");
             Run(f, owner);
             return f.DialogResult;
         }
@@ -419,20 +420,22 @@ namespace Retro95
             page3.Controls.Add(classicFont);
             var classicButtons = new CheckBox { Text = "Put 1995 &close, minimize and maximize buttons on all apps", Font = Look.UI, Checked = Prefs.Get("ClassicButtons", true), Location = new Point(Look.P(12), Look.P(68)), AutoSize = true, Enabled = Native.IsWindows };
             page3.Controls.Add(classicButtons);
-            var classicTitles = new CheckBox { Text = "...and 1995 &title bars where the app lets Windows draw its title", Font = Look.UI, Checked = Prefs.Get("ClassicTitles", true), Location = new Point(Look.P(28), Look.P(90)), AutoSize = true, Enabled = Native.IsWindows };
+            var classicTitles = new CheckBox { Text = "...and 1995 &title bars where the app lets Windows draw its title", Font = Look.UI, Checked = Prefs.Get("ClassicTitles", true), Location = new Point(Look.P(28), Look.P(88)), AutoSize = true, Enabled = Native.IsWindows };
             page3.Controls.Add(classicTitles);
+            var classicBorders = new CheckBox { Text = "...and a 1995 window &frame all the way around them", Font = Look.UI, Checked = Prefs.Get("ClassicBorders", true), Location = new Point(Look.P(28), Look.P(106)), AutoSize = true, Enabled = Native.IsWindows };
+            page3.Controls.Add(classicBorders);
             page3.Controls.Add(new Label { Text = Text95.HasRaster || !Native.IsWindows ? "Windows draws Retro95's text in the original 1995 font. Open windows change when you open them again."
                 : "MS Sans Serif isn't installed, so Retro95 uses Microsoft Sans Serif without smoothing.", Font = Look.UI, Location = new Point(Look.P(28), Look.P(34)), Size = new Size(pw - Look.P(16), Look.P(30)) });
-            page3.Controls.Add(new EtchLine { Location = new Point(Look.P(12), Look.P(116)), Width = pw });
-            page3.Controls.Add(new Label { Text = "Original icons\n\nRetro95 can't include Microsoft's icons, but it can use the ones from your own copy of Windows 95. Copy SHELL32.DLL, EXPLORER.EXE, NOTEPAD.EXE and the .CPL files (or the whole WINDOWS folder) into this folder. A picture named like an icon (logo.png, folder.ico, banner.png) replaces just that one.", Font = Look.UI, Location = new Point(Look.P(12), Look.P(124)), Size = new Size(pw, Look.P(112)) });
-            var iconDir = new TextBox { Text = Classic.Folder, Font = Look.UI, Location = new Point(Look.P(12), Look.P(240)), Width = pw - Look.P(82) };
+            page3.Controls.Add(new EtchLine { Location = new Point(Look.P(12), Look.P(130)), Width = pw });
+            page3.Controls.Add(new Label { Text = "Original icons\n\nRetro95 can't include Microsoft's icons, but it can use ones you have: click Import Icon Pack for a .zip of icons (like win95-winxp_icons), or copy SHELL32.DLL, EXPLORER.EXE, NOTEPAD.EXE and the .CPL files (or the whole WINDOWS folder) into this folder. A picture named like an icon (logo.png, folder.ico, banner.png) replaces just that one.", Font = Look.UI, Location = new Point(Look.P(12), Look.P(138)), Size = new Size(pw, Look.P(112)) });
+            var iconDir = new TextBox { Text = Classic.Folder, Font = Look.UI, Location = new Point(Look.P(12), Look.P(254)), Width = pw - Look.P(82) };
             page3.Controls.Add(iconDir);
             page3.Controls.Add(new Button95("&Browse...", delegate
             {
                 using (var fb = new FolderBrowserDialog { SelectedPath = iconDir.Text, Description = "Choose the folder with your Windows 95 files or icons." })
                     if (fb.ShowDialog(f) == DialogResult.OK) iconDir.Text = fb.SelectedPath;
-            }) { Location = new Point(Look.P(12) + pw - Look.P(75), Look.P(238)) });
-            var found = new Label { Text = "", Font = Look.UI, Location = new Point(Look.P(12), Look.P(268)), Size = new Size(pw, Look.P(30)) };
+            }) { Location = new Point(Look.P(12) + pw - Look.P(75), Look.P(252)) });
+            var found = new Label { Text = "", Font = Look.UI, Location = new Point(Look.P(12), Look.P(282)), Size = new Size(pw, Look.P(30)) };
             Action check = delegate
             {
                 string old = Prefs.Get("IconFolder", "");
@@ -445,8 +448,25 @@ namespace Retro95
             page3.Controls.Add(new Button95("&Open Folder", delegate
             {
                 try { Directory.CreateDirectory(iconDir.Text); Shell.OpenExplorer(iconDir.Text, false); } catch (Exception ex) { Message(f, ex.Message, "Taskbar Properties", "error"); }
-            }) { Location = new Point(Look.P(12), Look.P(296)) });
-            page3.Controls.Add(new Button95("&Check", delegate { check(); }) { Location = new Point(Look.P(93), Look.P(296)) });
+            }) { Location = new Point(Look.P(12), Look.P(310)) });
+            page3.Controls.Add(new Button95("&Check", delegate { check(); }) { Location = new Point(Look.P(93), Look.P(310)) });
+            page3.Controls.Add(new Button95("&Import Icon Pack...", delegate
+            {
+                using (var d = new OpenFileDialog { Title = "Import Icon Pack", Filter = "Icon packs (*.zip)|*.zip|All files (*.*)|*.*" })
+                {
+                    string guess = Classic.FindPack();
+                    if (guess != null) { d.InitialDirectory = Path.GetDirectoryName(guess); d.FileName = Path.GetFileName(guess); }
+                    if (d.ShowDialog(f) != DialogResult.OK) return;
+                    try
+                    {
+                        int n = Classic.ImportPack(d.FileName);
+                        iconDir.Text = Classic.DefaultFolder;
+                        check();
+                        Message(f, n > 0 ? "Copied " + n + " icons from the pack. Open windows show them when you open them again." : "No icons Retro95 knows were found in that file.", "Import Icon Pack", n > 0 ? "info" : "warning");
+                    }
+                    catch (Exception ex) { Message(f, "The icon pack couldn't be read.\n\n" + ex.Message, "Import Icon Pack", "error"); }
+                }
+            }) { Location = new Point(Look.P(174), Look.P(310)), Width = Look.P(120) });
             check();
 
             Action apply = delegate
@@ -454,6 +474,7 @@ namespace Retro95
                 Prefs.Set("ClassicFont", classicFont.Checked);
                 Prefs.Set("ClassicButtons", classicButtons.Checked);
                 Prefs.Set("ClassicTitles", classicTitles.Checked);
+                Prefs.Set("ClassicBorders", classicBorders.Checked);
                 Prefs.Set("IconFolder", iconDir.Text.Trim() == Classic.DefaultFolder ? "" : iconDir.Text.Trim());
                 Icons.Reset();
                 foreach (var kv in boxes) Prefs.Set(kv.Key, kv.Value.Checked);

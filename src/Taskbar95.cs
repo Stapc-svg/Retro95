@@ -423,7 +423,8 @@ namespace Retro95
                 TrayHost.Click(ti, e.Button, false, PointToScreen(e.Location));
                 return;
             }
-            if (e.Button == MouseButtons.Left && (ControlAt(e.Location) || volumeRect.Contains(e.Location))) { ControlCenter.Toggle(this); return; }
+            if (e.Button == MouseButtons.Left && volumeRect.Contains(e.Location)) { ControlCenter.Close(); VolumePopup.Toggle(this, RectangleToScreen(volumeRect)); return; }
+            if (e.Button == MouseButtons.Left && ControlAt(e.Location)) { VolumePopup.CloseIt(); ControlCenter.Toggle(this); return; }
             int i = TaskAt(e.Location);
             int was = pressedTask; pressedTask = -1; Invalidate();
             if (e.Button == MouseButtons.Left && i >= 0 && i == was) ClickTask(tasks[i]);
@@ -439,7 +440,7 @@ namespace Retro95
             var ti = TrayAt(e.Location);
             if (ti != null) { if (e.Button == MouseButtons.Left) { skipUp = true; TrayHost.Click(ti, e.Button, true, PointToScreen(e.Location)); } return; }
             if (clockRect.Contains(e.Location)) { if (SystemApps.On) Shell.RunApp("datetime", ""); else Shell.Launch("control.exe", "timedate.cpl"); }
-            else if (volumeRect.Contains(e.Location)) { skipUp = true; ControlCenter.Close(); if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); }
+            else if (volumeRect.Contains(e.Location)) { skipUp = true; ControlCenter.Close(); VolumePopup.CloseIt(); if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); }
         }
 
         void ClickTask(Task t)

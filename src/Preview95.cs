@@ -54,7 +54,16 @@ namespace Retro95
                     };
                     fullScreen = true;
                     break;
-                default: main = new Explorer(Shell.MyComputer, false); break;
+                case "volpopup":
+                    var host2 = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
+                    main = host2;
+                    after = delegate { var sb = Screen.PrimaryScreen.Bounds; VolumePopup.Toggle(null, new Rectangle(sb.Right - 60, sb.Bottom - 20, 16, 16)); };
+                    fullScreen = true;
+                    break;
+                default:
+                    if (what.StartsWith("sheet:")) { main = Settings95.Make(what.Substring(6)); break; }
+                    if (what.StartsWith("system:")) { main = new SystemProperties(what.Substring(7)); break; }
+                    main = new Explorer(Shell.MyComputer, false); break;
             }
             var t = new Timer { Interval = 2500 };
             t.Tick += delegate

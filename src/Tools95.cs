@@ -54,6 +54,9 @@ namespace Retro95
 
             string file, args;
             Split(text, out file, out args);
+            // Windows' own settings names ("main.cpl", "control mmsys.cpl", "ms-settings:printers") open the 1995 windows
+            if (Settings95.OpenClassic(text)) return true;
+            if ((file.Equals("control", StringComparison.OrdinalIgnoreCase) || file.Equals("control.exe", StringComparison.OrdinalIgnoreCase)) && args.Length > 0 && Settings95.OpenClassic(args)) return true;
             switch (file.ToLowerInvariant())
             {
                 case "notepad": case "notepad.exe": Shell.RunApp("notepad", args); return true;
@@ -110,10 +113,13 @@ namespace Retro95
         {
             Text = "Find: All Files";
             IconName = "find";
+            if (Native.IsWindows) ProgramsCache.Refresh();   // read the Start menu in the background, for "programs with that name"
             HasMaximize = true;
             small.ImageSize = new Size(Look.P(16), Look.P(16));
             small.Images.Add("folder", Icons.Get("folder", false));
             small.Images.Add("file", Icons.Get("blank", false));
+            small.Images.Add("app", Icons.Get("app", false));
+            small.Images.Add("setting", Icons.Get("control", false));
             Size = new Size(Look.P(520), Look.P(240));
 
             top = new Panel { Dock = DockStyle.Top, Height = Look.P(150), BackColor = Look.Face };
@@ -131,7 +137,7 @@ namespace Retro95
             foreach (var d in DriveInfo.GetDrives()) lookIn.Items.Add(d.Name);
             lookIn.Items.Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
             lookIn.Items.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-            lookIn.Text = string.IsNullOrEmpty(where) || where.StartsWith("::") ? "C:\\" : where;
+            lookIn.Text = string.IsNullOrEmpty(where) || where.StartsWith("::") ? "My Computer" : where;
             page.Controls.Add(lookIn);
             page.Controls.Add(new Button95("&Browse...", delegate
             {
@@ -155,16 +161,16 @@ namespace Retro95
             results.HandleCreated += delegate { Native.Classic(results.Handle); };
             int w = Look.P(1);
             results.Columns.Add("Name", 160 * w); results.Columns.Add("In Folder", 200 * w); results.Columns.Add("Size", 70 * w, HorizontalAlignment.Right); results.Columns.Add("Type", 100 * w); results.Columns.Add("Modified", 110 * w);
-            results.DoubleClick += delegate { foreach (ListViewItem it in results.SelectedItems) Shell.OpenFile((string)it.Tag); };
+            results.DoubleClick += delegate { foreach (ListViewItem it in results.SelectedItems) OpenResult(it); };
             results.MouseUp += (s, e) =>
             {
                 if (e.Button != MouseButtons.Right) return;
-                var paths = results.SelectedItems.Cast<ListViewItem>().Select(i => (string)i.Tag).ToList();
+                var paths = results.SelectedItems.Cast<ListViewItem>().Where(i => i.Tag is string).Select(i => (string)i.Tag).ToList();
                 if (paths.Count > 0) FileOps.ItemMenu(paths, this, null, null).Show(results.PointToScreen(e.Location));
             };
             results.ItemDrag += delegate
             {
-                var paths = results.SelectedItems.Cast<ListViewItem>().Select(i => (string)i.Tag).ToArray();
+                var paths = results.SelectedItems.Cast<ListViewItem>().Where(i => i.Tag is string).Select(i => (string)i.Tag).ToArray();
                 if (paths.Length > 0) results.DoDragDrop(new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy | DragDropEffects.Move);
             };
             statusStrip = MakeStatus();
@@ -173,8 +179,8 @@ namespace Retro95
             statusStrip.Visible = false;
 
             var menu = MakeMenu(this);
-            AddMenu(menu, "&File", Item("&Open", Keys.None, delegate { foreach (ListViewItem it in results.SelectedItems) Shell.OpenFile((string)it.Tag); }),
-                Item("Open &Containing Folder", Keys.None, delegate { foreach (ListViewItem it in results.SelectedItems) Shell.OpenExplorer(Path.GetDirectoryName((string)it.Tag), false); }),
+            AddMenu(menu, "&File", Item("&Open", Keys.None, delegate { foreach (ListViewItem it in results.SelectedItems) OpenResult(it); }),
+                Item("Open &Containing Folder", Keys.None, delegate { foreach (ListViewItem it in results.SelectedItems) if (it.Tag is string) Shell.OpenExplorer(Path.GetDirectoryName((string)it.Tag), false); }),
                 new ToolStripSeparator(), Item("&Close", Keys.None, delegate { Close(); }));
             AddMenu(menu, "&Edit", Item("Select &All", Keys.Control | Keys.A, delegate { foreach (ListViewItem it in results.Items) it.Selected = true; }));
             AddMenu(menu, "&Options", new ToolStripMenuItem("&Case Sensitive") { CheckOnClick = true, Name = "case" });
@@ -194,11 +200,19 @@ namespace Retro95
             if (WindowState == FormWindowState.Normal) Height = Look.P(240);
         }
 
+        static void OpenResult(ListViewItem it)
+        {
+            var a = it.Tag as Action;
+            if (a != null) { try { a(); } catch (Exception ex) { Program.Log(ex); } return; }
+            var p = it.Tag as string;
+            if (p != null) Shell.OpenFile(p);
+        }
+
         void Start()
         {
-            string pattern = named.Text.Trim(), text = containing.Text, root = lookIn.Text.Trim();
+            string pattern = named.Text.Trim(), text = containing.Text.Trim(), root = lookIn.Text.Trim();
             if (pattern.Length == 0 && text.Length == 0) pattern = "*";
-            if (root == "My Computer") root = "";
+            if (root == "My Computer" || root.Length == 0) root = "";
             else if (!Directory.Exists(root)) { Dialogs.Message(this, "The folder '" + root + "' was not found.", "Find", "error"); return; }
             var mru = new List<string> { pattern };
             foreach (var s in Prefs.Get("FindMRU", "").Split('|')) if (s.Length > 0 && s != pattern && mru.Count < 10) mru.Add(s);
@@ -208,53 +222,169 @@ namespace Retro95
             results.Visible = true; statusStrip.Visible = true;
             if (WindowState == FormWindowState.Normal && Height < Look.P(420)) Height = Look.P(420);
             findNow.Enabled = false; stop.Enabled = true; cancel = false;
+            var m = new Matcher(pattern);
+            // 1. programs and settings with that name (searching the whole computer only)
+            if (root.Length == 0 && text.Length == 0 && pattern != "*") AddProgramsAndSettings(m);
             status.Text = "Searching...";
-            var roots = root.Length == 0 ? DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name).ToList() : new List<string> { root };
+            var roots = new List<string>();
+            if (root.Length > 0) roots.Add(root);
+            else
+            {
+                // your own files first, then the rest of every hard disk
+                roots.Add(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                foreach (var d in DriveInfo.GetDrives()) try { if (d.DriveType == DriveType.Fixed && d.IsReady) roots.Add(d.Name); } catch { }
+            }
             bool deep = subfolders.Checked;
-            Regex rx = Wild(pattern);
-            worker = new Thread(delegate () { Search(roots, rx, text, deep); }) { IsBackground = true };
+            worker = new Thread(delegate () { Search(roots, root, m, pattern, text, deep); }) { IsBackground = true };
             worker.Start();
         }
 
-        static Regex Wild(string pattern)
+        /// <summary>Matches names: wildcards (*.txt; report?.doc) or plain words, which must all be in the name, in any order.</summary>
+        class Matcher
         {
-            var parts = pattern.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
-            if (parts.Count == 0) parts.Add("*");
-            var alts = parts.Select(p =>
+            readonly Regex rx;
+            readonly string[] words;
+            public readonly bool Wild;
+            public readonly string[] Words;
+            public Matcher(string pattern)
             {
-                if (!p.Contains("*") && !p.Contains("?")) return ".*" + Regex.Escape(p) + ".*";   // plain words: "contains"
-                return Regex.Escape(p).Replace(@"\*", ".*").Replace(@"\?", ".");
-            });
-            return new Regex("^(" + string.Join("|", alts) + ")$", RegexOptions.IgnoreCase);
+                Wild = pattern.IndexOfAny(new[] { '*', '?', ';', ',' }) >= 0;
+                if (Wild)
+                {
+                    var parts = pattern.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+                    if (parts.Count == 0) parts.Add("*");
+                    var alts = parts.Select(p => (!p.Contains("*") && !p.Contains("?")) ? ".*" + Regex.Escape(p) + ".*" : Regex.Escape(p).Replace(@"\*", ".*").Replace(@"\?", "."));
+                    rx = new Regex("^(" + string.Join("|", alts) + ")$", RegexOptions.IgnoreCase);
+                    words = new string[0];
+                }
+                else words = pattern.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                Words = words;
+            }
+            public bool IsMatch(string name)
+            {
+                if (rx != null) return rx.IsMatch(name);
+                foreach (var w in words) if (name.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0) return false;
+                return true;
+            }
         }
 
-        void Search(List<string> roots, Regex rx, string text, bool deep)
+        void AddProgramsAndSettings(Matcher m)
         {
+            results.BeginUpdate();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<List<PEntry>, string> walk = null;
+            walk = (list, where) =>
+            {
+                if (list == null) return;
+                foreach (var e in list)
+                {
+                    if (e.IsFolder) { walk(e.Kids, where + "\\" + e.Name); continue; }
+                    if (!m.IsMatch(e.Name) || !seen.Add(e.Name)) continue;
+                    var key = e.Key;
+                    var it = new ListViewItem(e.Name) { Tag = (Action)delegate { Pins.Run(key); }, ImageKey = "app" };
+                    it.SubItems.Add(where); it.SubItems.Add(""); it.SubItems.Add("Program"); it.SubItems.Add("");
+                    results.Items.Add(it); found++;
+                }
+            };
+            try { walk(ProgramsCache.Programs, "Start Menu\\Programs"); } catch (Exception ex) { Program.Log(ex); }
+            try { walk(ProgramsCache.Apps, "Apps"); } catch (Exception ex) { Program.Log(ex); }
+            foreach (var st in SettingsIndex.All)
+            {
+                if (!m.IsMatch(st.Name) && !(m.Words.Length > 0 && m.Words.All(w => st.Keywords.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0))) continue;
+                var run = st.Run;
+                var it = new ListViewItem(st.Name) { Tag = run, ImageKey = "setting" };
+                it.SubItems.Add(st.Where); it.SubItems.Add(""); it.SubItems.Add("Setting"); it.SubItems.Add("");
+                results.Items.Add(it); found++;
+            }
+            results.EndUpdate();
+        }
+
+        static readonly HashSet<string> skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "WinSxS", "$Recycle.Bin", "System Volume Information", "Installer", "servicing", "assembly", "Prefetch",
+            "$WinREAgent", "Config.Msi", "DriverStore", "$SysReset", "$Windows.~BT", "$Windows.~WS", "CbsTemp", "SoftwareDistribution",
+        };
+
+        void Search(List<string> roots, string scope, Matcher m, string pattern, string text, bool deep)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // 2. Windows' own search index: instant for your files (Documents, Desktop, Downloads, Pictures...)
+            if (deep) SearchIndex(scope, m, pattern, text, seen);
+            // 3. a walk through the folders, the shallow ones first, so the results you'd expect come early
             var batch = new List<FileSystemInfo>();
             var last = DateTime.Now;
-            var stack = new Stack<string>();
-            foreach (var r in roots.AsEnumerable().Reverse()) stack.Push(r);
-            while (stack.Count > 0 && !cancel)
+            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in roots)
             {
-                string dir = stack.Pop();
-                try
+                if (cancel) break;
+                var queue = new Queue<string>();
+                queue.Enqueue(root);
+                while (queue.Count > 0 && !cancel)
                 {
-                    var di = new DirectoryInfo(dir);
-                    foreach (var fsi in di.EnumerateFileSystemInfos())
+                    string dir = queue.Dequeue();
+                    if (!done.Add(dir.TrimEnd('\\'))) continue;
+                    try
                     {
-                        if (cancel) break;
-                        bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
-                        if (isDir && deep && (fsi.Attributes & FileAttributes.ReparsePoint) == 0) stack.Push(fsi.FullName);
-                        if (!rx.IsMatch(fsi.Name)) continue;
-                        if (text.Length > 0 && (isDir || !Contains(fsi.FullName, text))) continue;
-                        batch.Add(fsi);
+                        var di = new DirectoryInfo(dir);
+                        foreach (var fsi in di.EnumerateFileSystemInfos())
+                        {
+                            if (cancel) break;
+                            bool isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                            if (isDir && deep && (fsi.Attributes & FileAttributes.ReparsePoint) == 0 && !skipDirs.Contains(fsi.Name)) queue.Enqueue(fsi.FullName);
+                            if (!m.IsMatch(fsi.Name)) continue;
+                            if (text.Length > 0 && (isDir || !Contains(fsi.FullName, text))) continue;
+                            if (!seen.Add(fsi.FullName)) continue;
+                            batch.Add(fsi);
+                        }
                     }
+                    catch { }
+                    if ((DateTime.Now - last).TotalMilliseconds > 200) { Flush(batch, dir); batch = new List<FileSystemInfo>(); last = DateTime.Now; }
                 }
-                catch { }
-                if (batch.Count > 0 && (DateTime.Now - last).TotalMilliseconds > 200) { Flush(batch, dir); batch = new List<FileSystemInfo>(); last = DateTime.Now; }
             }
             Flush(batch, null);
-            try { BeginInvoke((MethodInvoker)delegate { findNow.Enabled = true; stop.Enabled = false; status.Text = found + " file(s) found" + (cancel ? " (stopped)" : ""); }); } catch { }
+            try { BeginInvoke((MethodInvoker)delegate { findNow.Enabled = true; stop.Enabled = false; status.Text = found + " item(s) found" + (cancel ? " (stopped)" : ""); }); } catch { }
+        }
+
+        /// <summary>Asks the Windows Search index (the one the Windows 11 search box uses).</summary>
+        void SearchIndex(string scope, Matcher m, string pattern, string text, HashSet<string> seen)
+        {
+            if (!Native.IsWindows) return;
+            try { BeginInvoke((MethodInvoker)delegate { status.Text = "Searching the Windows index..."; }); } catch { }
+            var where = new List<string>();
+            where.Add(scope.Length > 0 ? "SCOPE='file:" + scope.Replace("'", "''").Replace('\\', '/') + "'" : "SCOPE='file:'");
+            if (m.Wild)
+            {
+                var ors = pattern.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()).Where(p => p.Length > 0)
+                    .Select(p => "System.FileName LIKE '" + (p.Contains("*") || p.Contains("?") ? p : "*" + p + "*").Replace("'", "''").Replace("%", "[%]").Replace("_", "[_]").Replace('*', '%').Replace('?', '_') + "'");
+                where.Add("(" + string.Join(" OR ", ors) + ")");
+            }
+            else foreach (var w in m.Words) where.Add("System.FileName LIKE '%" + w.Replace("'", "''").Replace("%", "[%]").Replace("_", "[_]") + "%'");
+            if (text.Length > 0) where.Add("CONTAINS(*, '\"" + text.Replace("'", "''").Replace("\"", "") + "\"')");
+            string sql = "SELECT TOP 2000 System.ItemPathDisplay FROM SystemIndex WHERE " + string.Join(" AND ", where);
+            var batch = new List<FileSystemInfo>();
+            try
+            {
+                using (var conn = new System.Data.OleDb.OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';"))
+                {
+                    conn.Open();
+                    using (var cmd = new System.Data.OleDb.OleDbCommand(sql, conn))
+                    using (var r = cmd.ExecuteReader())
+                        while (r.Read() && !cancel)
+                        {
+                            string p = r[0] as string;
+                            if (string.IsNullOrEmpty(p) || !seen.Add(p)) continue;
+                            try
+                            {
+                                if (Directory.Exists(p)) batch.Add(new DirectoryInfo(p));
+                                else if (File.Exists(p)) batch.Add(new FileInfo(p));
+                            }
+                            catch { }
+                            if (batch.Count >= 50) { Flush(batch, "the Windows index"); batch = new List<FileSystemInfo>(); }
+                        }
+                }
+            }
+            catch (Exception ex) { Program.Log("The Windows search index didn't answer: " + ex.Message); }
+            Flush(batch, "the Windows index");
         }
 
         static bool Contains(string file, string text)
@@ -281,14 +411,18 @@ namespace Retro95
                         bool isDir = (f.Attributes & FileAttributes.Directory) != 0;
                         var it = new ListViewItem(f.Name) { Tag = f.FullName, ImageKey = isDir ? "folder" : "file" };
                         it.SubItems.Add(Path.GetDirectoryName(f.FullName));
-                        it.SubItems.Add(isDir ? "" : FileOps.Size(((FileInfo)f).Length));
+                        long len = 0;
+                        try { if (!isDir) len = ((FileInfo)f).Length; } catch { }
+                        it.SubItems.Add(isDir ? "" : FileOps.Size(len));
                         it.SubItems.Add(isDir ? "File Folder" : (f.Extension.Length > 0 ? f.Extension.TrimStart('.').ToUpperInvariant() + " File" : "File"));
-                        it.SubItems.Add(f.LastWriteTime.ToString("M/d/yy h:mm tt"));
+                        string when = "";
+                        try { when = f.LastWriteTime.ToString("M/d/yy h:mm tt"); } catch { }
+                        it.SubItems.Add(when);
                         results.Items.Add(it);
                         found++;
                     }
                     results.EndUpdate();
-                    if (now != null) status.Text = found + " file(s) found - searching " + now;
+                    if (now != null) status.Text = found + " item(s) found - searching " + now;
                 });
             }
             catch { }

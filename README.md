@@ -41,7 +41,14 @@ place, along with its own versions of the apps you'd expect from that era.
   Run box instead of the Windows 11 ones
 - Right-click the taskbar for Cascade, Tile, Minimize All, Task Manager and Properties.
   You can auto-hide the taskbar
-- Optional start-up sound and gradient title bars
+- Sound effects, all made by Retro95 itself (no recordings are included): a start-up tune, a "ding" when you
+  change the volume (with the volume keys, the speaker pop-up or Volume Control), error and question sounds,
+  and swishes for minimize, maximize and restore. Turn each one on or off in *Control Panel → Sounds*, or put
+  your own `.wav` files in `%APPDATA%\Retro95\Sounds`
+- Click the speaker by the clock for the 1995 volume pop-up (slider and Mute); double-click it for Volume Control
+- Gradient title bars (optional)
+- A full 1995 window frame (grey, raised, square corners) around other apps' windows. Clicks go straight
+  through it, so you can still resize windows by their edges
 - 1995 title bars on other apps' windows: a navy bar with the app's icon, its title in bold and the 1995 buttons. Apps that draw their own title bar, with tabs or menus in it (Chrome, Edge, Firefox, VS Code, Store apps), get just the 1995 buttons so nothing of theirs is hidden
 - 1995 close, minimize and maximize buttons on every other app's window too (Chrome, Word, Settings…). Retro95 lays its own buttons over the Windows 11 ones and sends the app the same commands. The 1995 buttons grow to match the size of the Windows 11 title bar. Dragging the rest of that strip moves the window, double-clicking it maximizes, and right-clicking opens the window menu. Apps running as administrator and full-screen games keep their own buttons. You can turn this off in *Taskbar Properties → Classic Look*
 - The original MS Sans Serif bitmap font, and the original icons if you add your own Windows 95 files (see below)
@@ -56,7 +63,8 @@ place, along with its own versions of the apps you'd expect from that era.
 | Paint | Pencil, brush, airbrush, fill, text, line, curve, shapes, selection, zoom, flip/rotate/stretch, colour box, undo/redo. Saves BMP/PNG/JPG/GIF and can set the picture as your wallpaper |
 | Calculator | Standard calculator with memory, works from the keyboard |
 | Mines | Beginner/intermediate/expert/custom boards, question marks and best times |
-| Run, Find | Run box with history, Find Files with name, text and date search |
+| Run, Find | Run box with history. Find searches programs and settings first, then the Windows search index (instant for your own files), then every folder, your user folder first. Several words find names with all of them, in any order |
+| Control Panel | 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
 | Display / Taskbar Properties | Background, screen saver, appearance and settings, and taskbar options |
 
 <p>
@@ -88,6 +96,11 @@ files into `%APPDATA%\Retro95\Icons` (*Taskbar Properties → Classic Look → O
 | `SHELL32.DLL` | Folders, drives, My Computer, Recycle Bin, Control Panel, Start menu icons, shortcut arrow… |
 | `EXPLORER.EXE`, `NOTEPAD.EXE`, `WORDPAD.EXE`, `MSPAINT.EXE`, `CALC.EXE`, `WINMINE.EXE` | The app icons |
 | `DESK.CPL`, `TIMEDATE.CPL`, `MMSYS.CPL`, `SYSDM.CPL`, `INTL.CPL`, `ACCESS.CPL`, `MAIN.CPL` | Control Panel icons |
+
+**Icon packs.** If you have a .zip of the classic icons (for example the *win95-winxp_icons* collection),
+click *Taskbar Properties → Classic Look → Import Icon Pack...*. Retro95 copies the icons it knows into the
+folder above under its own names. If such a pack is in your Downloads folder, Retro95 offers to use it the
+first time it starts.
 
 You can also copy the whole `WINDOWS` folder in. To replace a single picture, add a file named
 after it: `logo.png` (the Start button), `banner.png` (the Start menu's side banner), `folder.ico`,

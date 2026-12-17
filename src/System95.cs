@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -35,7 +36,10 @@ namespace Retro95
             {
                 case "taskmgr": if (Shell.Current != null) Shell.Current.ShowCloseProgram(); else Shell.RunApp("closeprogram", ""); break;
                 case "explorer": Shell.OpenExplorer(Shell.MyComputer, true); break;
-                default: Shell.RunApp(app, ""); break;
+                case "controlpanel": Shell.OpenControlPanel(); break;
+                default:
+                    if (app.StartsWith("ms-settings:")) { var c = Settings95.ClassicFor(app); Settings95.Open(c[0], c[1]); break; }
+                    Shell.RunApp(app, ""); break;
             }
         }
 
@@ -50,8 +54,10 @@ namespace Retro95
                 if (low.StartsWith("microsoft.windowscalculator_")) return "calc";
                 if (low.StartsWith("microsoft.screensketch_")) return "snapshot";
                 if (low.StartsWith("microsoft.windowsalarms_")) return "datetime";
+                if (low.StartsWith("windows.immersivecontrolpanel_")) return "controlpanel";
                 return null;
             }
+            if (low.StartsWith("ms-settings:")) return Settings95.ClassicFor(low) != null ? low : null;
             string name = Path.GetFileNameWithoutExtension(low);
             switch (name)
             {
@@ -65,6 +71,8 @@ namespace Retro95
                 case "volume mixer": case "sndvol": case "sndvol32": return "volume";
                 case "timedate": return "datetime";
                 case "sysdm": case "system information": return name == "sysdm" ? "system" : null;
+                case "settings": return "controlpanel";
+                case "control panel": return "controlpanel";
             }
             return null;
         }
@@ -325,6 +333,7 @@ namespace Retro95
             var tb = new TrackBar { Orientation = Orientation.Vertical, Minimum = 0, Maximum = 100, TickFrequency = 10, SmallChange = 2, LargeChange = 10, Value = (int)Math.Round(vol * 100), Enabled = enabled, AutoSize = false, Location = new Point(Look.P(28), Look.P(56)), Size = new Size(Look.P(32), Look.P(130)) };
             var cb = new CheckBox { Text = master ? "&Mute all" : "&Mute", Font = Look.UI, FlatStyle = FlatStyle.System, Checked = muted, Enabled = enabled, Location = new Point(Look.P(10), Look.P(194)), AutoSize = true };
             tb.Scroll += delegate { set(tb.Value / 100f); };
+            tb.MouseUp += delegate { Sounds.VolumeDing(); };
             cb.CheckedChanged += delegate { mute(cb.Checked); };
             p.Controls.Add(tb); p.Controls.Add(cb);
             return p;
@@ -446,7 +455,8 @@ namespace Retro95
         class MEMORYSTATUSEX { public uint dwLength = 64, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
         [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX m);
 
-        public SystemProperties()
+        public SystemProperties() : this("") { }
+        public SystemProperties(string select)
         {
             Text = "System Properties";
             IconName = "system";
@@ -458,7 +468,15 @@ namespace Retro95
             var gen = new TabPage("General") { BackColor = Look.Face };
             var dev = new TabPage("Device Manager") { BackColor = Look.Face };
             var perf = new TabPage("Performance") { BackColor = Look.Face };
-            tabs.TabPages.AddRange(new[] { gen, dev, perf });
+            var screen = new TabPage("Screen") { BackColor = Look.Face };
+            var storage = new TabPage("Storage") { BackColor = Look.Face };
+            var options = new TabPage("Options") { BackColor = Look.Face };
+            tabs.Multiline = true;
+            tabs.TabPages.AddRange(new[] { gen, dev, perf, screen, storage, options });
+            AddScreen(screen, tabs.Width - Look.P(8));
+            AddStorage(storage, tabs.Width - Look.P(8));
+            AddOptions(options, tabs.Width - Look.P(8));
+            foreach (TabPage tp in tabs.TabPages) if (!string.IsNullOrEmpty(select) && tp.Text.Equals(select, StringComparison.OrdinalIgnoreCase)) tabs.SelectedTab = tp;
 
             // General
             gen.Controls.Add(new PictureBox { Image = Icons.Get("computer", true), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(Look.P(20), Look.P(24)), Size = new Size(Look.P(96), Look.P(96)) });
@@ -533,6 +551,72 @@ namespace Retro95
             CenterOn(null);
         }
 
+        void AddScreen(TabPage tp, int width)
+        {
+            var p = new Page(width);
+            tp.Controls.Add(p);
+            p.Group("Brightness");
+            p.Slider("", 0, 100, () => { int b = Brightness.Get(); if (b < 0) throw new Exception("no brightness control"); return b; }, v => Brightness.Set(v), "Dim", "Bright");
+            p.Note("External monitors usually set their brightness with their own buttons.");
+            p.Group("Screen area");
+            var modes = ScreenModes.List();
+            var cur = ScreenModes.Current();
+            p.Choice("Resolution:", modes.Select(m => m.Width + " by " + m.Height + " pixels").ToArray(), () => modes.FindIndex(m => m == cur), i =>
+            {
+                var before = ScreenModes.Current();
+                if (modes[i] == before) return;
+                ScreenModes.Set(modes[i]);
+                if (!ScreenModes.Confirm(this)) ScreenModes.Set(before);
+            });
+            int dpi = 96;
+            using (var g = CreateGraphics()) dpi = (int)g.DpiX;
+            p.Value("Scale (text and apps):", (dpi * 100 / 96) + "%");
+            p.EndGroup();
+            p.Links("Display|display", "Night light|nightlight", "Graphics|display-advancedgraphics", "Advanced display|display-advanced");
+        }
+
+        void AddStorage(TabPage tp, int width)
+        {
+            var p = new Page(width);
+            tp.Controls.Add(p);
+            var lv = p.List(150, "Drive*30", "Used*20", "Free*20", "Size*20");
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!d.IsReady) continue;
+                    var it = new ListViewItem((d.VolumeLabel.Length > 0 ? d.VolumeLabel : "Local Disk") + " (" + d.Name.TrimEnd('\\') + ")") { Tag = d.Name };
+                    it.SubItems.Add(FileOps.Size(d.TotalSize - d.TotalFreeSpace)); it.SubItems.Add(FileOps.Size(d.TotalFreeSpace)); it.SubItems.Add(FileOps.Size(d.TotalSize));
+                    lv.Items.Add(it);
+                }
+                catch { }
+            }
+            lv.DoubleClick += delegate { if (lv.SelectedItems.Count > 0) Shell.OpenExplorer((string)lv.SelectedItems[0].Tag, false); };
+            p.Buttons("&Open", (Action)delegate { if (lv.SelectedItems.Count > 0) Shell.OpenExplorer((string)lv.SelectedItems[0].Tag, false); },
+                "Disk &Cleanup...", (Action)delegate { Shell.Launch("cleanmgr.exe", ""); }, "&Defragment...", (Action)delegate { Shell.Launch("dfrgui.exe", ""); });
+            p.Group("Storage Sense");
+            p.Check("Let Windows free up space &automatically (Storage Sense)", () => Sys.RegInt(@"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", "01", 0) != 0,
+                on => Sys.SetRegInt(@"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy", "01", on ? 1 : 0));
+            p.EndGroup();
+            p.Links("Storage|storagesense", "Cleanup recommendations|storagerecommendations");
+        }
+
+        void AddOptions(TabPage tp, int width)
+        {
+            var p = new Page(width);
+            tp.Controls.Add(p);
+            p.Group("Notifications");
+            p.Check("Show &notifications from apps", Sys.RegOn(@"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled", true), Sys.RegSet(@"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled"));
+            p.Check("Show notifications on the &lock screen", Sys.RegOn(@"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings", "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK", true),
+                Sys.RegSet(@"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings", "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK"));
+            p.Check("Show background programs' messages as 1995 &pop-ups", () => Prefs.Get("ClassicBalloons", true), on => { Prefs.Set("ClassicBalloons", on); Shell.SignalReload(); });
+            p.Group("Multitasking");
+            p.Check("&Snap windows (drag to the edges of the screen)", () => Sys.Get(0x82) != 0, on => Sys.SetParam(0x83, on ? 1 : 0));
+            p.Check("&Clipboard history (Windows+V)", Sys.RegOn(@"Software\Microsoft\Clipboard", "EnableClipboardHistory", false), Sys.RegSet(@"Software\Microsoft\Clipboard", "EnableClipboardHistory"));
+            p.EndGroup();
+            p.AllWindowsPages("System");
+        }
+
         static string Reg(string key, string name)
         {
             try
@@ -541,6 +625,83 @@ namespace Retro95
                     return k == null ? null : k.GetValue(name) as string;
             }
             catch { return null; }
+        }
+    }
+
+    /// <summary>The main screen's resolution: the sizes it can show, the one it shows, and changing it (with a
+    /// 15-second "keep this setting?" question, so a picture the screen can't show goes back by itself).</summary>
+    internal static class ScreenModes
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+            public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+            public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+            public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+            public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+        }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref DEVMODE dm, int flags);
+
+        static DEVMODE New() { var d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return d; }
+
+        public static List<Size> List()
+        {
+            var r = new List<Size>();
+            if (!Native.IsWindows) { r.Add(Screen.PrimaryScreen.Bounds.Size); return r; }
+            var d = New();
+            for (int i = 0; EnumDisplaySettings(null, i, ref d); i++)
+            {
+                var sz = new Size(d.dmPelsWidth, d.dmPelsHeight);
+                if (sz.Width >= 800 && !r.Contains(sz)) r.Add(sz);
+            }
+            r.Sort((a, b) => b.Width != a.Width ? b.Width.CompareTo(a.Width) : b.Height.CompareTo(a.Height));
+            var cur = Current();
+            if (!r.Contains(cur)) r.Insert(0, cur);
+            return r;
+        }
+
+        public static Size Current()
+        {
+            if (!Native.IsWindows) return Screen.PrimaryScreen.Bounds.Size;
+            var d = New();
+            return EnumDisplaySettings(null, -1, ref d) ? new Size(d.dmPelsWidth, d.dmPelsHeight) : Screen.PrimaryScreen.Bounds.Size;
+        }
+
+        public static void Set(Size s)
+        {
+            var d = New();
+            if (!EnumDisplaySettings(null, -1, ref d)) throw new Exception("Windows didn't say what the screen shows now.");
+            d.dmPelsWidth = s.Width; d.dmPelsHeight = s.Height;
+            d.dmFields = 0x80000 | 0x100000; // DM_PELSWIDTH | DM_PELSHEIGHT
+            int r = ChangeDisplaySettings(ref d, 1); // CDS_UPDATEREGISTRY
+            if (r != 0) throw new Exception("The screen can't show " + s.Width + " by " + s.Height + " pixels (error " + r + ").");
+        }
+
+        /// <summary>"Do you want to keep this setting?" - No, or no answer in 15 seconds, goes back.</summary>
+        public static bool Confirm(Form owner)
+        {
+            var f = Dialogs.Make("Monitor Settings", 300, 104);
+            var inner = f.Inner;
+            int left = 15;
+            var l = new Label { Font = Look.UI, Location = new Point(inner.X + Look.P(12), inner.Y + Look.P(12)), Size = new Size(inner.Width - Look.P(24), Look.P(44)) };
+            Action text = delegate { l.Text = "Your screen has changed. Do you want to keep this setting?\n\nReverting in " + left + " seconds."; };
+            text();
+            var yes = new Button95("&Yes") { DialogResult = DialogResult.Yes, Location = new Point(inner.X + inner.Width / 2 - Look.P(80), inner.Bottom - Look.P(33)) };
+            var no = new Button95("&No") { DialogResult = DialogResult.No, Location = new Point(inner.X + inner.Width / 2 + Look.P(5), inner.Bottom - Look.P(33)) };
+            f.Controls.AddRange(new Control[] { l, yes, no });
+            f.AcceptButton = no; f.CancelButton = no;
+            var t = new System.Windows.Forms.Timer { Interval = 1000 };
+            t.Tick += delegate { left--; text(); if (left <= 0) { t.Stop(); f.DialogResult = DialogResult.No; f.Close(); } };
+            f.Shown += delegate { t.Start(); };
+            f.TopMost = true;
+            Dialogs.Run(f, owner);
+            t.Stop(); t.Dispose();
+            return f.DialogResult == DialogResult.Yes;
         }
     }
 }

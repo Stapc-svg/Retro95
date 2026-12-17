@@ -5,6 +5,6 @@ REF=/usr/lib/mono/4.5-api
 mkdir -p build
 mcs -langversion:5 -target:exe -nowarn:1690,219,414,108 -noconfig -nostdlib -sdk:4.5 -main:Retro95.SelfTest \
   -lib:$REF -r:$REF/mscorlib.dll -r:$REF/System.dll -r:$REF/System.Core.dll \
-  -r:$REF/System.Windows.Forms.dll -r:$REF/System.Drawing.dll -r:$REF/Microsoft.VisualBasic.dll -r:$REF/System.Management.dll \
+  -r:$REF/System.Windows.Forms.dll -r:$REF/System.Drawing.dll -r:$REF/Microsoft.VisualBasic.dll -r:$REF/System.Management.dll -r:$REF/System.Data.dll -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll \
   -out:build/SelfTest.exe src/*.cs tests/SelfTest.cs || exit 1
 xvfb-run -a mono --debug build/SelfTest.exe
