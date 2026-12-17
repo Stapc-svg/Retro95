@@ -150,7 +150,26 @@ namespace Retro95
             if (fg != lastForeground) { lastForeground = fg; changed = true; }
 
             if (Prefs.Get("AutoHide", false)) AutoHideStep();
+            else KeepInPlace();
             if (changed) { Layout2(); Invalidate(); }
+        }
+
+        int keepTick, fixes;
+        /// <summary>Puts the bar back at the bottom of the screen, visible and on top, if anything moved or hid it.</summary>
+        void KeepInPlace()
+        {
+            if (!Native.IsWindows) return;
+            var sb = Screen.PrimaryScreen.Bounds;
+            var want = new Rectangle(sb.X, sb.Bottom - BarHeight, sb.Width, BarHeight);
+            bool moved = Bounds != want, hidden = !Native.IsWindowVisible(Handle);
+            if (moved || hidden)
+            {
+                if (++fixes <= 20) Program.Log("Taskbar was " + (hidden ? "hidden" : "at " + Bounds) + "; putting it back at " + want);
+                Native.SetWindowPos(Handle, Native.HWND_TOPMOST, want.X, want.Y, want.Width, want.Height, Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
+                if (!Visible) Visible = true;
+            }
+            else if (++keepTick % 5 == 0)
+                Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
         }
 
         void AutoHideStep()

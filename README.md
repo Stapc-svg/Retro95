@@ -114,6 +114,8 @@ To start it at sign-in, turn on **Start Retro95 when I sign in to Windows** in *
 
 ### Getting Windows 11 back
 
+- Press **Ctrl+Alt+Shift+R** at any time. Retro95 quits and the normal taskbar comes back, even if Retro95's
+  own taskbar can't be seen.
 - **Start → Shut Down → Return to Windows 11** closes Retro95 and brings the normal
   taskbar back.
 - The **◂** arrow left of the volume icon briefly shows the Windows 11 taskbar

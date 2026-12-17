@@ -96,6 +96,18 @@ namespace Retro95
         public const uint SHGFI_ICON = 0x100, SHGFI_LARGEICON = 0, SHGFI_SMALLICON = 1, SHGFI_USEFILEATTRIBUTES = 0x10, SHGFI_TYPENAME = 0x400;
         public const int DWMWA_CLOAKED = 14, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1;
 
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr64(IntPtr h, int i, IntPtr v);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong32(IntPtr h, int i, int v);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+        public const uint GW_HWNDPREV = 3;
+        public const int GWLP_HWNDPARENT = -8;
+        /// <summary>Sets a top-level window's owner (it then always stays above that window).</summary>
+        public static void SetOwner(IntPtr h, IntPtr owner)
+        {
+            if (IntPtr.Size == 8) SetWindowLongPtr64(h, GWLP_HWNDPARENT, owner);
+            else SetWindowLong32(h, GWLP_HWNDPARENT, owner.ToInt32());
+        }
+
         public static int GetWindowLong(IntPtr h, int i)
         {
             return IntPtr.Size == 8 ? (int)GetWindowLongPtr64(h, i).ToInt64() : GetWindowLong32(h, i);

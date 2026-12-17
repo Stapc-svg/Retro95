@@ -153,7 +153,12 @@ namespace Retro95
         {
             if (Native.IsIconic(h)) return false;
             int style = Native.GetWindowLong(h, Native.GWL_STYLE);
-            if ((style & Native.WS_SYSMENU) == 0 && (style & WS_CAPTION) != WS_CAPTION) return false;
+            // only real app windows with a title bar: not pop-ups, see-through layers or little tool windows
+            if ((style & WS_CAPTION) != WS_CAPTION || (style & Native.WS_SYSMENU) == 0) return false;
+            int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
+            if ((ex & 0x20) != 0) return false;                       // WS_EX_TRANSPARENT: clicks go through it
+            var size = Frame(h);
+            if (size.Width < Look.P(200) || size.Height < Look.P(100)) return false;
             uint pid; Native.GetWindowThreadProcessId(h, out pid);
             if (SkipProcess(pid)) return false;
             // full-screen games and videos keep their screen to themselves
@@ -211,23 +216,23 @@ namespace Retro95
             return r.ToRect();
         }
 
-        /// <summary>Where Windows 11 draws the app's caption buttons, on the screen.</summary>
+        /// <summary>Where Windows 11 draws the app's caption buttons, on the screen; empty if Windows can't say for sure.
+        /// Only a box in the window's top-right corner counts: anything else would cover the app's own content.</summary>
         static Rectangle ButtonArea(IntPtr h, int count)
         {
             Native.RECT wr; GetWindowRect(h, out wr);
             Native.RECT b;
-            if (DwmGetWindowAttribute(h, DWMWA_CAPTION_BUTTON_BOUNDS, out b, Marshal.SizeOf(typeof(Native.RECT))) == 0)
-            {
-                var r = Rectangle.FromLTRB(wr.Left + b.Left, wr.Top + b.Top, wr.Left + b.Right, wr.Top + b.Bottom);
-                if (r.Width >= 20 && r.Height >= 10 && r.Height < 120) return r;
-            }
-            // apps that draw their own title bar: Windows 11's usual 46 x 30 buttons in the top-right corner
+            if (DwmGetWindowAttribute(h, DWMWA_CAPTION_BUTTON_BOUNDS, out b, Marshal.SizeOf(typeof(Native.RECT))) != 0) return Rectangle.Empty;
+            var r = Rectangle.FromLTRB(wr.Left + b.Left, wr.Top + b.Top, wr.Left + b.Right, wr.Top + b.Bottom);
+            var fr = Frame(h);
             int dpi = 96;
             try { dpi = (int)GetDpiForWindow(h); } catch { }
             if (dpi <= 0) dpi = 96;
-            var fr = Frame(h);
-            int bw = 46 * dpi / 96, bh = 30 * dpi / 96;
-            return new Rectangle(fr.Right - bw * count, fr.Top, bw * count, bh);
+            int slack = 12 * dpi / 96;
+            bool sane = r.Width >= 30 * dpi / 96 && r.Width <= 70 * count * dpi / 96
+                && r.Height >= 16 * dpi / 96 && r.Height <= 60 * dpi / 96
+                && Math.Abs(r.Top - fr.Top) <= slack && Math.Abs(r.Right - fr.Right) <= slack;
+            return sane ? Rectangle.Intersect(r, fr) : Rectangle.Empty;
         }
 
         void Sync(IntPtr h, Overlay o)
@@ -238,6 +243,7 @@ namespace Retro95
             o.CanMax = (style & Native.WS_MAXIMIZEBOX) != 0;
             o.Maximized = Native.IsZoomed(h);
             var area = ButtonArea(h, o.CanMin || o.CanMax ? 3 : 1);
+            if (area.IsEmpty) { o.Hide2(); return; }   // Windows didn't say where the buttons are: leave the app alone
             o.Active = Native.GetForegroundWindow() == h;
             o.Full = Prefs.Get("ClassicTitles", true) && StandardCaption(h, area);
             if (o.Full)
@@ -306,7 +312,7 @@ namespace Retro95
             public bool Full { get { return full; } set { if (full != value) { full = value; Invalidate(); } } }
             public bool Active { get { return activeNow; } set { if (activeNow != value) { activeNow = value; Invalidate(); } } }
             public void SetTitle(string t) { if (t == null) t = ""; if (t != title) { title = t; Invalidate(); } }
-            Color back = Color.White;
+            Color back = Look.Face;
             int down = -1; bool inside;
 
             public Overlay(IntPtr target)
@@ -344,7 +350,24 @@ namespace Retro95
                 if (Bounds != r) { Native.SetWindowPos(Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE); Invalidate(); }
                 else Invalidate();
             }
-            public void Show2() { if (!Visible) { Native.ShowWindow(Handle, Native.SW_SHOWNA); Visible = true; } }
+            public void Show2()
+            {
+                if (Visible) return;
+                if (!full) SampleNow();
+                Native.ShowWindow(Handle, Native.SW_SHOWNA); Visible = true;
+            }
+            /// <summary>Takes the colour of the app's title bar just left of the buttons, so the overlay blends in.</summary>
+            void SampleNow()
+            {
+                IntPtr dc = GetDC(IntPtr.Zero);
+                try
+                {
+                    var b = Bounds;
+                    uint c = GetPixel(dc, b.Left - Look.P(3), b.Top + b.Height / 2);
+                    if (c != 0xFFFFFFFF) SetBack(Color.FromArgb((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF)));
+                }
+                finally { ReleaseDC(IntPtr.Zero, dc); }
+            }
             public void Hide2() { if (Visible) Visible = false; }
             public void SetBack(Color c) { if (c != back) { back = c; BackColor = c; Invalidate(); } }
 

@@ -83,6 +83,16 @@ namespace Retro95
             return 0;
         }
 
+        public static void Log(string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(Prefs.Folder);
+                File.AppendAllText(Path.Combine(Prefs.Folder, "log.txt"), DateTime.Now + "  " + message + Environment.NewLine);
+            }
+            catch { }
+        }
+
         public static void Log(Exception ex)
         {
             if (ex == null) return;
@@ -288,6 +298,12 @@ namespace Retro95
                         }
                     }
                     else if (up && k.vkCode == swallowedKey) { swallowedKey = 0; return (IntPtr)1; }
+                }
+                // Ctrl+Alt+Shift+R: the way out that always works, quit Retro95 and give Windows its taskbar back
+                if (!injected && down && k.vkCode == 'R' && Native.GetAsyncKeyState(0x11) < 0 && Native.GetAsyncKeyState(0x12) < 0 && Native.GetAsyncKeyState(0x10) < 0)
+                {
+                    invoker.BeginInvoke((MethodInvoker)delegate { Program.Log("Ctrl+Alt+Shift+R: returning to Windows"); ExitThread(); });
+                    return (IntPtr)1;
                 }
                 // Ctrl+Esc also opens Start, like it always did
                 if (!injected && k.vkCode == 0x1B && down && (Control.ModifierKeys & Keys.Control) != 0 && (Control.ModifierKeys & (Keys.Alt | Keys.Shift)) == 0)

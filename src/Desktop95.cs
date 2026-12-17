@@ -72,7 +72,27 @@ namespace Retro95
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if (Native.IsWindows) Native.SetWindowPos(Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            if (Native.IsWindows)
+            {
+                // Windows draws its wallpaper and icons in "Progman", a full-screen window at the very back.
+                // Sitting at the very back would put us behind it (invisible), so we sit just above it instead,
+                // and belong to it, which keeps us there.
+                IntPtr pm = Progman;
+                if (pm != IntPtr.Zero) Native.SetOwner(Handle, pm);
+                Native.SetWindowPos(Handle, BackPlace(), 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            }
+        }
+
+        static IntPtr Progman { get { return Native.FindWindow("Progman", null); } }
+
+        /// <summary>The window to sit under: the one just above Progman (so we end up directly above Progman).</summary>
+        IntPtr BackPlace()
+        {
+            IntPtr pm = Progman;
+            if (pm == IntPtr.Zero) return Native.HWND_BOTTOM;
+            IntPtr above = Native.GetWindow(pm, Native.GW_HWNDPREV);
+            if (above == IntPtr.Zero) return IntPtr.Zero; // HWND_TOP: Progman is the only window
+            return above;
         }
 
         protected override void WndProc(ref Message m)
@@ -81,8 +101,9 @@ namespace Retro95
             {
                 // stay at the very back, whatever happens
                 var wp = (Native.WINDOWPOS)System.Runtime.InteropServices.Marshal.PtrToStructure(m.LParam, typeof(Native.WINDOWPOS));
-                wp.hwndInsertAfter = Native.HWND_BOTTOM;
-                wp.flags &= ~Native.SWP_NOZORDER;
+                IntPtr place = BackPlace();
+                if (place == Handle) wp.flags |= Native.SWP_NOZORDER;     // already right above Progman
+                else { wp.hwndInsertAfter = place; wp.flags &= ~Native.SWP_NOZORDER; }
                 System.Runtime.InteropServices.Marshal.StructureToPtr(wp, m.LParam, false);
             }
             if (m.Msg == 0x7E /* WM_DISPLAYCHANGE */) BeginInvoke((MethodInvoker)delegate { Bounds = Screen.PrimaryScreen.Bounds; LayoutItems(); Invalidate(); });
