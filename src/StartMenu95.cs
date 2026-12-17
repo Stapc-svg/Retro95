@@ -50,9 +50,11 @@ namespace Retro95
             Style(find);
             var help = Big("&Help", "help", delegate { Dialogs.About(null); });
             var run = Big("&Run...", "run", delegate { Shell.RunApp("run", ""); });
+            var close = Big("&Close Shell", "logo", delegate { shell.CloseShell(); });
+            close.ToolTipText = "Quit Retro95 and go back to the Windows 11 taskbar";
             var shut = Big("Sh&ut Down...", "shutdown", delegate { shell.ShutDown(); });
 
-            Items.AddRange(new ToolStripItem[] { programs, docs, settings, find, help, run, new ToolStripSeparator(), shut });
+            Items.AddRange(new ToolStripItem[] { programs, docs, settings, find, help, run, new ToolStripSeparator(), close, shut });
         }
 
         /// <summary>Settings > Developer Mode: a quick switch between Retro95's Explorer and the regular one.</summary>
@@ -63,6 +65,12 @@ namespace Retro95
             return it;
         }
 
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            ScrollMenu.WheelAt(Cursor.Position, e.Delta);
+        }
+
         ToolStripMenuItem Big(string text, string icon, EventHandler click)
         {
             var it = new ToolStripMenuItem(text, Icons.Get(icon, true), click) { ImageScaling = ToolStripItemImageScaling.None, Padding = new Padding(0, Look.P(3), 0, Look.P(3)) };
@@ -71,10 +79,35 @@ namespace Retro95
         }
         static ToolStripMenuItem Small(string text, Image img, EventHandler click)
         {
-            return new ToolStripMenuItem(text, img, click) { ImageScaling = ToolStripItemImageScaling.SizeToFit };
+            return new ToolStripMenuItem(text, Fit(img), click) { ImageScaling = ToolStripItemImageScaling.None };
         }
+
+        static readonly Dictionary<Image, Image> fitted = new Dictionary<Image, Image>();
+        /// <summary>The picture at exactly the 1995 small-icon size. Windows Forms scales menu pictures up again on
+        /// high-DPI screens (that made the Programs menu twice too tall), so the menus get them ready-sized.</summary>
+        static Image Fit(Image img)
+        {
+            if (img == null) return null;
+            int sz = Look.P(16);
+            if (img.Width == sz && img.Height == sz) return img;
+            Image r;
+            if (fitted.TryGetValue(img, out r)) return r;
+            var b = new Bitmap(sz, sz);
+            using (var g = Graphics.FromImage(b))
+            {
+                bool pixel = img.Width <= sz;   // blow up 1995 pixel art sharply, shrink real icons smoothly
+                g.InterpolationMode = pixel ? System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor : System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                g.DrawImage(img, new Rectangle(0, 0, sz, sz));
+            }
+            fitted[img] = b;
+            return b;
+        }
+
         static void Style(ToolStripMenuItem it)
         {
+            // long menus (Programs) get a 1995 scroll bar
+            if (it.DropDownItems.Count == 0 && !(it.DropDown is ScrollMenu)) it.DropDown = new ScrollMenu();
             it.DropDown.Renderer = Look.Renderer;
             it.DropDown.Font = Look.UI;
             var dd = it.DropDown as ToolStripDropDownMenu;
@@ -148,7 +181,7 @@ namespace Retro95
 
         static ToolStripMenuItem Folder(string name, string icon)
         {
-            var it = new ToolStripMenuItem(name, Icons.Get(icon, false)) { ImageScaling = ToolStripItemImageScaling.SizeToFit };
+            var it = new ToolStripMenuItem(name, Fit(Icons.Get(icon, false))) { ImageScaling = ToolStripItemImageScaling.None };
             Style(it);
             return it;
         }
@@ -377,6 +410,176 @@ namespace Retro95
         public static object Shell()
         {
             return Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+        }
+    }
+
+    /// <summary>A menu that, when it's too long for the screen, shows a 1995 scroll bar down its right side
+    /// and scrolls with the mouse wheel. The scrolling itself is the menu's own (the little arrows at its ends).</summary>
+    internal class ScrollMenu : ToolStripDropDownMenu
+    {
+        static readonly System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        static readonly System.Reflection.MethodInfo scrollMethod = typeof(ToolStripDropDownMenu).GetMethod("ScrollInternal", Any, null, new[] { typeof(bool) }, null);
+        static readonly System.Reflection.FieldInfo firstField = typeof(ToolStripDropDownMenu).GetField("indexOfFirstDisplayedItem", Any);
+        static readonly System.Reflection.PropertyInfo needsProp = typeof(ToolStripDropDownMenu).GetProperty("RequiresScrollButtons", Any);
+
+        bool bar;
+        int dragOffset = -1;
+        readonly Timer repeat = new Timer { Interval = 60 };
+        int repeatDir;
+
+        public ScrollMenu()
+        {
+            repeat.Tick += delegate { if (repeatDir != 0) Step(repeatDir < 0); };
+        }
+
+        bool Works { get { return scrollMethod != null && firstField != null && needsProp != null; } }
+        bool Needed { get { try { return Works && (bool)needsProp.GetValue(this, null); } catch { return false; } } }
+        int First { get { try { return Math.Max(0, (int)firstField.GetValue(this)); } catch { return 0; } } }
+        int Total { get { int n = 0; foreach (ToolStripItem i in Items) if (i.Available) n++; return Math.Max(1, n); } }
+        int Shown { get { int n = 0; foreach (ToolStripItem i in DisplayedItems) if (i.Available && i.Visible) n++; return Math.Max(1, n); } }
+
+        bool Step(bool up)
+        {
+            if (!Works) return false;
+            int before = First;
+            try { scrollMethod.Invoke(this, new object[] { up }); } catch { return false; }
+            Invalidate();
+            return First != before;
+        }
+
+        protected override void OnOpened(EventArgs e)
+        {
+            base.OnOpened(e);
+            if (!open.Contains(this)) open.Add(this);
+            bool need = Needed;
+            if (need != bar)
+            {
+                bar = need;
+                var p = Padding;
+                Padding = new Padding(p.Left, p.Top, need ? p.Right + Look.P(17) : Math.Max(0, p.Right - Look.P(17)), p.Bottom);
+                Invalidate();
+            }
+        }
+
+        static readonly List<ScrollMenu> open = new List<ScrollMenu>();
+        protected override void OnClosed(ToolStripDropDownClosedEventArgs e) { open.Remove(this); base.OnClosed(e); }
+
+        /// <summary>Wheel turns that reached another menu (the one with the focus) go to the open long menu under the mouse.</summary>
+        public static bool WheelAt(Point screen, int delta)
+        {
+            foreach (var m in open.ToArray())
+                if (m.Visible && m.Bounds.Contains(screen)) { m.Wheel(delta); return true; }
+            return false;
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Bounds.Contains(Cursor.Position)) Wheel(e.Delta);
+            else WheelAt(Cursor.Position, e.Delta);
+        }
+
+        void Wheel(int delta)
+        {
+            if (!Needed) return;
+            var e = new MouseEventArgs(MouseButtons.None, 0, 0, 0, delta);
+            int lines = Math.Max(1, SystemInformation.MouseWheelScrollLines) * Math.Abs(e.Delta) / 120;
+            for (int i = 0; i < Math.Max(1, lines); i++) Step(e.Delta > 0);
+        }
+
+        Rectangle Track
+        {
+            get
+            {
+                int w = Look.P(16), f = Look.P(3);
+                return new Rectangle(Width - f - w, f + Look.P(12), w, Math.Max(w * 3, Height - 2 * f - Look.P(24)));
+            }
+        }
+        Rectangle UpArrow { get { var t = Track; return new Rectangle(t.X, t.Y, t.Width, Look.P(16)); } }
+        Rectangle DownArrow { get { var t = Track; return new Rectangle(t.X, t.Bottom - Look.P(16), t.Width, Look.P(16)); } }
+        Rectangle Thumb
+        {
+            get
+            {
+                var t = Track;
+                int top = t.Y + Look.P(16), room = t.Height - Look.P(32);
+                int total = Total, shown = Math.Min(Shown, total);
+                int h = Math.Max(Look.P(10), room * shown / total);
+                int maxFirst = Math.Max(1, total - shown);
+                int y = top + (int)((long)(room - h) * Math.Min(First, maxFirst) / maxFirst);
+                return new Rectangle(t.X, y, t.Width, h);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!bar) return;
+            var g = e.Graphics;
+            var t = Track;
+            using (var d = Look.Dither(Look.White, Look.Face)) g.FillRectangle(d, t);
+            foreach (var r in new[] { UpArrow, DownArrow })
+            {
+                using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
+                bool down = repeatDir != 0 && (r == UpArrow ? repeatDir < 0 : repeatDir > 0);
+                if (down) Look.Pressed(g, r); else Look.Raised(g, r);
+                Look.Arrow(g, Color.Black, r.X + r.Width / 2 + (down ? Look.S : 0), r.Y + r.Height / 2 + (down ? Look.S : 0), 3, r == UpArrow ? 'u' : 'd');
+            }
+            var th = Thumb;
+            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, th);
+            Look.Raised(g, th);
+        }
+
+        bool OnBar(Point p) { return bar && p.X >= Track.X - Look.P(1); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (!OnBar(e.Location)) { base.OnMouseDown(e); return; }
+            if (e.Button != MouseButtons.Left) return;
+            if (UpArrow.Contains(e.Location)) { repeatDir = -1; Step(true); repeat.Start(); }
+            else if (DownArrow.Contains(e.Location)) { repeatDir = 1; Step(false); repeat.Start(); }
+            else
+            {
+                var th = Thumb;
+                if (th.Contains(e.Location)) dragOffset = e.Y - th.Y;
+                else
+                {
+                    // a page at a time, towards the click
+                    bool up = e.Y < th.Y;
+                    for (int i = 0; i < Math.Max(1, Shown - 1); i++) if (!Step(up)) break;
+                }
+            }
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (dragOffset >= 0)
+            {
+                var t = Track;
+                int top = t.Y + Look.P(16), room = t.Height - Look.P(32) - Thumb.Height;
+                int total = Total, shown = Math.Min(Shown, total);
+                int want = room <= 0 ? 0 : (int)Math.Round((double)(e.Y - dragOffset - top) / room * (total - shown));
+                want = Math.Max(0, Math.Min(total - shown, want));
+                for (int i = 0; i < total && First != want; i++) if (!Step(want < First)) break;
+                return;
+            }
+            if (OnBar(e.Location)) return;
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            bool wasBar = dragOffset >= 0 || repeatDir != 0 || OnBar(e.Location);
+            dragOffset = -1; repeatDir = 0; repeat.Stop();
+            if (wasBar) { Invalidate(); return; }
+            base.OnMouseUp(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { repeat.Stop(); repeat.Dispose(); }
+            base.Dispose(disposing);
         }
     }
 }

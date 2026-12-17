@@ -228,6 +228,13 @@ namespace Retro95
         }
         public void CloseStartMenu() { if (start != null) start.Close(); }
 
+        /// <summary>Start > Close Shell: quits Retro95 and gives Windows its own taskbar back.</summary>
+        public void CloseShell()
+        {
+            CloseStartMenu();
+            invoker.BeginInvoke((MethodInvoker)delegate { ExitThread(); });
+        }
+
         public void ShowTaskbarProperties() { Dialogs.TaskbarProperties(this); }
 
         /// <summary>Shows the Windows 11 taskbar for a while (for its tray icons: Wi-Fi, battery, hidden icons),

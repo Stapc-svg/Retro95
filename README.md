@@ -25,7 +25,7 @@ place, along with its own versions of the apps you'd expect from that era.
   Retro95's 1995 Explorer. Everything else stays 1995
 - Start menu with Programs (your real Start Menu shortcuts with their own icons; a folder holding a single
   program shows as that program, plus *Windows Apps* for Store apps), Documents (recent files), Settings,
-  Find, Help, Run and Shut Down
+  Find, Help, Run, Close Shell (quit Retro95 and get the Windows 11 taskbar back) and Shut Down. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel
 - Desktop with My Computer, My Documents and Recycle Bin icons (the bin shows when
   it's full), plus your real desktop files. You can drag and drop, rename and use the
   right-click menu. Colour, wallpaper and pattern come from Display Properties
