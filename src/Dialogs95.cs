@@ -161,15 +161,16 @@ namespace Retro95
             int bx = inner.Right - Look.P(95);
             var b1 = new Button95("&What's New", delegate { k = Array.FindIndex(tips, t => t[0] == "Going back"); tip.Text = tips[k][1]; }) { Location = new Point(bx, inner.Y + Look.P(52)), Width = Look.P(85) };
             var b2 = new Button95("&Online Help", delegate { HelpTopics(f); }) { Location = new Point(bx, inner.Y + Look.P(80)), Width = Look.P(85) };
+            var b4 = new Button95("Retro95 &Tour", delegate { f.Close(); Tour.Open(); }) { Location = new Point(bx, inner.Y + Look.P(108)), Width = Look.P(85) };
             var b3 = new Button95("&Next Tip", delegate { k = (k + 1) % tips.Length; tip.Text = tips[k][1]; }) { Location = new Point(bx, inner.Y + Look.P(136)), Width = Look.P(85) };
             var close = new Button95("Close") { DialogResult = DialogResult.OK, Location = new Point(bx, inner.Y + Look.P(194)), Width = Look.P(85) };
-            var show = new CheckBox { Text = "&Show this Welcome Screen next time you start Retro95", Font = Look.UI, Checked = Prefs.Get("ShowWelcome", true), Location = new Point(inner.X + Look.P(14), inner.Y + Look.P(232)), AutoSize = true };
-            f.Controls.AddRange(new Control[] { head, panel, b1, b2, b3, close, show });
+            var show = new CheckBox { Text = "&Show this Welcome Screen next time you start Retro95", Font = Look.UI, Checked = Prefs.Get("WelcomeAtStart", false), Location = new Point(inner.X + Look.P(14), inner.Y + Look.P(232)), AutoSize = true };
+            f.Controls.AddRange(new Control[] { head, panel, b1, b2, b4, b3, close, show });
             f.AcceptButton = close; f.CancelButton = close;
             f.ShowInTaskbar = true;
             f.CenterOn(null);
             f.ShowDialog();
-            Prefs.Set("ShowWelcome", show.Checked);
+            Prefs.Set("WelcomeAtStart", show.Checked);
         }
 
         public static void HelpTopics(Form owner)
@@ -415,6 +416,10 @@ namespace Retro95
             {
                 try { foreach (var l in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.Recent), "*.lnk")) File.Delete(l); } catch { }
             }) { Location = new Point(Look.P(12), Look.P(205)) });
+            page2.Controls.Add(new EtchLine { Location = new Point(Look.P(12), Look.P(242)), Width = tabs.Width - Look.P(40) });
+            page2.Controls.Add(new Label { Text = "Pinned Programs\n\nRetro95's own programs (Internet Explorer, Explorer, Notepad, Paint...) are pinned to the top of the Start menu. Right-click any program in the Start menu to pin or unpin it.", Font = Look.UI, Location = new Point(Look.P(12), Look.P(252)), Size = new Size(tabs.Width - Look.P(40), Look.P(84)) });
+            page2.Controls.Add(new Button95("&Pin Retro95 Programs", delegate { Pins.PinShellApps(); }) { Location = new Point(Look.P(12), Look.P(340)), Width = Look.P(130) });
+            page2.Controls.Add(new Button95("U&npin Them", delegate { Pins.UnpinShellApps(); }) { Location = new Point(Look.P(150), Look.P(340)), Width = Look.P(90) });
 
             // ---- Classic Look: the real font, and the original icons from the user's own Windows 95 files ----
             int pw = tabs.Width - Look.P(40);

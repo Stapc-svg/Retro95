@@ -48,7 +48,15 @@ namespace Retro95
                 Small("&On the Internet...", Icons.Get("network", false), delegate { Shell.Launch("https://www.bing.com/", ""); }),
             });
             Style(find);
-            var help = Big("&Help", "help", delegate { Dialogs.About(null); });
+            var help = Big("&Help", "help", null);
+            help.DropDownItems.AddRange(new ToolStripItem[] {
+                Small("Retro95 &Tour", Icons.Get("help", false), delegate { Tour.Open(); }),
+                Small("&Help Topics", Icons.Get("help", false), delegate { Dialogs.HelpTopics(null); }),
+                Small("&Welcome Screen", Icons.Get("info", false), delegate { Dialogs.Welcome(); }),
+                new ToolStripSeparator(),
+                Small("&About Retro95", Icons.Get("logo", false), delegate { Dialogs.About(null); }),
+            });
+            Style(help);
             var run = Big("&Run...", "run", delegate { Shell.RunApp("run", ""); });
             var close = Big("&Close Shell", "logo", delegate { shell.CloseShell(); });
             close.ToolTipText = "Quit Retro95 and go back to the Windows 11 taskbar";
@@ -153,22 +161,22 @@ namespace Retro95
             }
             var acc = Folder("Accessories", "programs");
             acc.DropDownItems.AddRange(new ToolStripItem[] {
-                Small("Calculator", Icons.Get("calc", false), delegate { Shell.RunApp("calc", ""); }),
-                Small("Notepad", Icons.Get("notepad", false), delegate { Shell.RunApp("notepad", ""); }),
-                Small("Paint", Icons.Get("paint", false), delegate { Shell.RunApp("paint", ""); }),
-                Small("Screenshot", Icons.Get("image", false), delegate { Shell.RunApp("snapshot", ""); }),
-                Small("Volume Control", Icons.Get("sound", false), delegate { Shell.RunApp("volume", ""); }),
-                Small("Write", Icons.Get("write", false), delegate { Shell.RunApp("write", ""); }),
+                Launcher("Calculator", Icons.Get("calc", false), "retro:calc"),
+                Launcher("Notepad", Icons.Get("notepad", false), "retro:notepad"),
+                Launcher("Paint", Icons.Get("paint", false), "retro:paint"),
+                Launcher("Screenshot", Icons.Get("image", false), "retro:snapshot"),
+                Launcher("Volume Control", Icons.Get("sound", false), "retro:volume"),
+                Launcher("Write", Icons.Get("write", false), "retro:write"),
             });
             var games = Folder("Games", "programs");
-            games.DropDownItems.Add(Small("Mines", Icons.Get("mines", false), delegate { Shell.RunApp("mines", ""); }));
+            games.DropDownItems.Add(Launcher("Mines", Icons.Get("mines", false), "retro:mines"));
             var sys = Folder("System Tools", "programs");
             sys.DropDownItems.AddRange(new ToolStripItem[] {
                 Small("Disk Cleanup", Icons.Get("drive", false), delegate { Shell.Launch("cleanmgr.exe", ""); }),
                 Small("Character Map", Icons.Get("fonts", false), delegate { Shell.Launch("charmap.exe", ""); }),
                 Small("System Information", Icons.Get("system", false), delegate { Shell.Launch("msinfo32.exe", ""); }),
-                Small("System Properties", Icons.Get("system", false), delegate { Shell.RunApp("system", ""); }),
-                Small("Close Program", Icons.Get("app", false), delegate { shell.ShowCloseProgram(); }),
+                Launcher("System Properties", Icons.Get("system", false), "retro:system"),
+                Launcher("Close Program", Icons.Get("app", false), "retro:closeprogram"),
                 Small("Task Manager", Icons.Get("app", false), delegate { Shell.Launch("taskmgr.exe", ""); }),
             });
             acc.DropDownItems.Insert(0, games);
@@ -180,9 +188,9 @@ namespace Retro95
             Lazy(apps, FillStoreApps);
             root.DropDownItems.Insert(0, apps);
             root.DropDownItems.Add(new ToolStripSeparator());
-            root.DropDownItems.Add(Small("Internet Explorer", Icons.Get("globe", false), delegate { Shell.RunApp("iexplore", ""); }));
+            root.DropDownItems.Add(Launcher("Internet Explorer", Icons.Get("globe", false), "retro:iexplore"));
             root.DropDownItems.Add(Small("MS-DOS Prompt", Icons.Get("dos", false), delegate { Shell.Launch("cmd.exe", ""); }));
-            root.DropDownItems.Add(Small("Windows Explorer", Icons.Get("explorer", false), delegate { Shell.OpenExplorer(Shell.MyComputer, true); }));
+            root.DropDownItems.Add(Launcher("Windows Explorer", Icons.Get("explorer", false), "retro:explorer"));
         }
 
         static ToolStripMenuItem Folder(string name, string icon)
@@ -278,13 +286,21 @@ namespace Retro95
         {
             var pins = Pins.All();
             if (pins.Count == 0) return;
+            bool compact = pins.Count > 4;
             int at = 0;
             foreach (var kv in pins)
             {
                 string name = kv.Key, key = kv.Value;
                 Image img;
-                if (!iconCache.TryGetValue("pin:" + key, out img)) { img = ProgramsCache.LargeIcon(key) ?? Icons.Get("app", true); iconCache["pin:" + key] = img; }
-                var it = new ToolStripMenuItem(name, img) { ImageScaling = ToolStripItemImageScaling.None, Padding = new Padding(0, Look.P(3), 0, Look.P(3)) };
+                if (!iconCache.TryGetValue("pin:" + key, out img))
+                {
+                    string retro = Pins.ShellIcon(key);
+                    img = retro != null ? Icons.Get(retro, true) : ProgramsCache.LargeIcon(key) ?? Icons.Get("app", true);
+                    iconCache["pin:" + key] = img;
+                }
+                // a few pins get big icons like the rest of the menu; many get small ones so the menu still fits the screen
+                var it = compact ? new ToolStripMenuItem(name, Fit(img)) { ImageScaling = ToolStripItemImageScaling.None, Padding = new Padding(0, Look.S, 0, Look.S) }
+                                 : new ToolStripMenuItem(name, img) { ImageScaling = ToolStripItemImageScaling.None, Padding = new Padding(0, Look.P(3), 0, Look.P(3)) };
                 bool right = false;
                 it.MouseDown += (s2, e) => { right = e.Button == MouseButtons.Right; };
                 it.Click += delegate { if (right) { right = false; return; } Pins.Run(key); };

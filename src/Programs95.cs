@@ -291,8 +291,55 @@ namespace Retro95
         {
             var l = All(); l.RemoveAll(kv => kv.Value.Equals(key, StringComparison.OrdinalIgnoreCase)); Save(l);
         }
+        /// <summary>Retro95's own programs: name, key, icon. They're pinned to the Start menu out of the box.</summary>
+        public static readonly string[][] ShellApps =
+        {
+            new[] { "Internet Explorer", "retro:iexplore", "globe" },
+            new[] { "Windows Explorer", "retro:explorer", "explorer" },
+            new[] { "Notepad", "retro:notepad", "notepad" },
+            new[] { "Write", "retro:write", "write" },
+            new[] { "Paint", "retro:paint", "paint" },
+            new[] { "Calculator", "retro:calc", "calc" },
+            new[] { "Mines", "retro:mines", "mines" },
+            new[] { "Screenshot", "retro:snapshot", "image" },
+            new[] { "Volume Control", "retro:volume", "sound" },
+            new[] { "Control Panel", "retro:control", "control" },
+            new[] { "System Properties", "retro:system", "system" },
+            new[] { "Close Program", "retro:closeprogram", "app" },
+            new[] { "Retro95 Tour", "retro:tour", "help" },
+        };
+
+        /// <summary>The 1995 icon of a Retro95 program key ("retro:notepad"), or null.</summary>
+        public static string ShellIcon(string key)
+        {
+            foreach (var a in ShellApps) if (a[1].Equals(key, StringComparison.OrdinalIgnoreCase)) return a[2];
+            return null;
+        }
+
+        /// <summary>Pins every Retro95 program that isn't pinned yet (after the ones already there).</summary>
+        public static void PinShellApps()
+        {
+            var l = All();
+            foreach (var a in ShellApps)
+                if (!l.Exists(kv => kv.Value.Equals(a[1], StringComparison.OrdinalIgnoreCase))) l.Add(new KeyValuePair<string, string>(a[0], a[1]));
+            Save(l);
+        }
+        public static void UnpinShellApps()
+        {
+            var l = All(); l.RemoveAll(kv => kv.Value.StartsWith("retro:")); Save(l);
+        }
+
         public static void Run(string key)
         {
+            if (key.StartsWith("retro:"))
+            {
+                string app = key.Substring(6);
+                if (app == "explorer") Shell.OpenExplorer(Shell.MyComputer, true);
+                else if (app == "control") Shell.OpenControlPanel();
+                else if (app == "tour") Tour.Open();
+                else Shell.RunApp(app, "");
+                return;
+            }
             // Windows' own Notepad, Paint, Calculator, Snipping Tool... open as their Retro95 versions
             if (key.StartsWith("app:") && SystemApps.Redirect(key.Substring(4))) return;
             if (key.StartsWith("file:") && SystemApps.Redirect(key.Substring(5))) return;

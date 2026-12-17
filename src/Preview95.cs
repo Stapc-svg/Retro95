@@ -42,6 +42,14 @@ namespace Retro95
                 case "datetime": main = new DateTimeProperties(); break;
                 case "volume": main = new VolumeControl(); break;
                 case "system": main = new SystemProperties(); break;
+                case "tour": main = new Tour(); after = delegate { int n = int.Parse(Environment.GetEnvironmentVariable("RETRO95_STEP") ?? "0"); for (int i = 0; i < n; i++) ((IButtonControl)((Form)main).AcceptButton).PerformClick(); }; break;
+                case "startpins":
+                    Prefs.Set("Welcomed", true); Prefs.Set("TourShown", true); Prefs.Set("Sound", false); Prefs.Set("WinKey", false); Pins.PinShellApps();
+                    var sh = new Shell();
+                    main = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
+                    after = delegate { var t2 = new Timer { Interval = 800 }; t2.Tick += delegate { t2.Stop(); sh.ShowStartMenu(); }; t2.Start(); };
+                    fullScreen = true;
+                    break;
                 case "iexplore": main = new Browser("https://www.example.com/", false); break;
                 case "alttab": main = AltTab.Sample(new[] { "Exploring - C:\\", "Untitled - Notepad", "Paint", "Calculator", "Mines", "Control Panel" }, new[] { "explorer", "notepad", "paint", "calc", "mines", "control" }); break;
                 case "closeprogram": main = new CloseProgram(delegate { }); break;

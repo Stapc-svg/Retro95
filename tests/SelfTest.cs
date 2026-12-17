@@ -186,6 +186,18 @@ namespace Retro95
             Check(Json.Unquote("\"a\\\"b\\nc\\u0041\"") == "a\"b\ncA", "json unquote");
             using (var fr = Throbber.Frame(5)) Check(fr.Width == 16, "globe frame");
             var br = new Browser("https://example.com/", false); br.CreateControl(); Check(br.Text.Contains("Internet Explorer"), "browser window"); br.Dispose();
+            string oldPins = Prefs.Get("Pinned", "");
+            Prefs.Set("Pinned", "Claude?file:C:\\x\\Claude.lnk");
+            Pins.PinShellApps(); Pins.PinShellApps();
+            var pinned = Pins.All();
+            Check(pinned.Count == Pins.ShellApps.Length + 1 && pinned[0].Key == "Claude", "pins: shell apps added once, after the user's");
+            foreach (var sa in Pins.ShellApps) Check(Pins.ShellIcon(sa[1]) != null && Icons.Get(sa[2], true) != null, "pin icon " + sa[0]);
+            Pins.UnpinShellApps(); Check(Pins.All().Count == 1, "pins: unpin shell apps");
+            Prefs.Set("Pinned", oldPins);
+            var tour = new Tour(); tour.CreateControl();
+            for (int i = 0; i < 12; i++) ((Button)tour.AcceptButton).PerformClick();
+            tour.Dispose();
+            Check(true, "tour steps");
             var at = AltTab.Sample(new[] { "One", "Two" }, new[] { "notepad", "paint" }); at.CreateControl(); Check(at.Width > 0 && at.Height > 0, "alt+tab box"); at.Dispose();
             Check(FileOps.Size(500) == "500 bytes" && FileOps.Size(2048) == "2KB" && FileOps.Size(3 * 1048576) == "3.0MB", "sizes");
             foreach (var n in new[] { "computer", "folder", "recycle", "logo", "notepad", "paint", "mines" })

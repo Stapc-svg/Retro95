@@ -188,7 +188,11 @@ namespace Retro95
             diag.Start();
             SystemEvents.SessionEnding += delegate { Cleanup(); };
             Sounds.Play("start");
-            if (!Prefs.Get("Welcomed", false)) { Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); }); }
+            // all of Retro95's own programs go to the top of the Start menu, once (they can be unpinned)
+            if (!Prefs.Get("ShellAppsPinned", false)) { Prefs.Set("ShellAppsPinned", true); try { Pins.PinShellApps(); } catch (Exception ex) { Program.Log(ex); } }
+            // the tour, once for everybody (new users, and people updating from a version without it)
+            if (!Prefs.Get("TourShown", false)) { Prefs.Set("TourShown", true); Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)Tour.Open); }
+            else if (Prefs.Get("WelcomeAtStart", false)) invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); });
             else if (Native.IsWindows && !Prefs.Get("IconPackAsked", false)) OfferIconPack();
         }
 

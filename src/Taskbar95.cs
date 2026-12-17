@@ -519,6 +519,19 @@ namespace Retro95
             m.Show(at, ToolStripDropDownDirection.AboveRight);
         }
 
+        /// <summary>Where a part of the taskbar is on the screen ("start", "tasks", "tray", "clock"), for the tour.</summary>
+        public Rectangle PartOnScreen(string part)
+        {
+            if (!IsHandleCreated || !Visible) return Rectangle.Empty;
+            switch (part)
+            {
+                case "start": return RectangleToScreen(startRect);
+                case "tray": return RectangleToScreen(trayRect);
+                case "clock": return RectangleToScreen(clockRect);
+                case "tasks": return RectangleToScreen(Rectangle.FromLTRB(startRect.Right + Look.P(4), startRect.Y, trayRect.X - Look.P(4), startRect.Bottom));
+            }
+            return Rectangle.Empty;
+        }
         public void StartRect(out Point topLeft) { topLeft = PointToScreen(new Point(startRect.X, 0)); }
 
         protected override void OnFormClosed(FormClosedEventArgs e) { RemoveAppBar(); base.OnFormClosed(e); }

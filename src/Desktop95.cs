@@ -187,6 +187,16 @@ namespace Retro95
         int CellW { get { return Look.P(75); } }
         int CellH { get { return Look.P(70); } }
 
+        /// <summary>Where the desktop icons (My Computer, Recycle Bin...) are on the screen, for the tour.</summary>
+        public Rectangle IconsOnScreen()
+        {
+            var r = Rectangle.Empty;
+            foreach (var it in items)
+                if (it.Path != null && it.Path.StartsWith("::") || it.Icon == "documents")
+                    r = r.IsEmpty ? it.Cell : Rectangle.Union(r, it.Cell);
+            return r.IsEmpty || !IsHandleCreated ? Rectangle.Empty : RectangleToScreen(r);
+        }
+
         void LayoutItems()
         {
             var wa = Screen.PrimaryScreen.WorkingArea;
