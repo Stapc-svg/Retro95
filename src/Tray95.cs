@@ -423,6 +423,33 @@ namespace Retro95
                 }
         }
 
+        /// <summary>The speaker: one, two or three sound waves for the volume, none at zero, and a red cross when muted.</summary>
+        public static void Speaker(Graphics g, Rectangle r, float volume, bool muted, bool known)
+        {
+            using (var k = new SolidBrush(Color.Black))
+            using (var w = new SolidBrush(Color.White))
+            using (var grey = new SolidBrush(Look.Shadow))
+            {
+                // the box and the cone, with a white highlight down the front
+                Px(g, k, r, 1, 6, 3, 4);
+                for (int i = 0; i < 4; i++) Px(g, k, r, 4 + i, 5 - i, 1, 6 + 2 * i);
+                Px(g, w, r, 2, 7, 1, 2);
+                Px(g, grey, r, 5, 6, 1, 4);
+                if (!known) return;
+                int waves = muted || volume <= 0.001f ? 0 : volume < 0.34f ? 1 : volume < 0.67f ? 2 : 3;
+                if (waves >= 1) { Px(g, k, r, 9, 6, 1, 4); }
+                if (waves >= 2) { Px(g, k, r, 11, 4, 1, 8); Px(g, k, r, 10, 3, 1, 1); Px(g, k, r, 10, 12, 1, 1); }
+                if (waves >= 3) { Px(g, k, r, 13, 2, 1, 12); Px(g, k, r, 12, 1, 1, 1); Px(g, k, r, 12, 14, 1, 1); }
+                if (muted)
+                    using (var red = new SolidBrush(Color.FromArgb(255, 0, 0)))
+                        for (int i = 0; i < 6; i++)
+                        {
+                            Px(g, red, r, 9 + i, 5 + i, 2, 1);
+                            Px(g, red, r, 14 - i, 5 + i, 2, 1);
+                        }
+            }
+        }
+
         /// <summary>An upright battery, filled to its charge (green, yellow when low, red when nearly empty), with a plug when charging.</summary>
         public static void Battery(Graphics g, Rectangle r)
         {

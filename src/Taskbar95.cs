@@ -25,6 +25,7 @@ namespace Retro95
         Rectangle startRect, trayRect, clockRect, volumeRect, peekRect, networkRect, batteryRect;
         readonly List<TrayIcon> shownIcons = new List<TrayIcon>();
         bool skipUp;
+        float volLevel; bool volMuted, volKnown; int volBand = -3;
         bool autoHidden;
 
         class Task { public IntPtr Hwnd; public string Title; public Rectangle Bounds; }
@@ -196,6 +197,16 @@ namespace Retro95
             tasks.Clear(); tasks.AddRange(next);
             if (fg != lastForeground) { lastForeground = fg; changed = true; }
 
+            // the speaker icon shows the volume and mute, so look whether either changed
+            if (Native.IsWindows)
+            {
+                float v; bool m;
+                bool k = Audio.Get(out v, out m);
+                int band = !k ? -1 : m ? -2 : v <= 0.001f ? 0 : v < 0.34f ? 1 : v < 0.67f ? 2 : 3;
+                if (band != volBand) { volBand = band; Invalidate(volumeRect); }
+                volKnown = k; volLevel = v; volMuted = m;
+            }
+
             if (Prefs.Get("AutoHide", false)) AutoHideStep();
             else KeepInPlace();
             if (changed) { Layout2(); Invalidate(); }
@@ -342,7 +353,8 @@ namespace Retro95
             g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
             if (!networkRect.IsEmpty) TrayArt.Network(g, networkRect);
             if (!batteryRect.IsEmpty) TrayArt.Battery(g, batteryRect);
-            g.DrawImage(Icons.Get("sound", false), volumeRect);
+            if (Native.IsWindows) TrayArt.Speaker(g, volumeRect, volLevel, volMuted, volKnown);
+            else g.DrawImage(Icons.Get("sound", false), volumeRect);
             if (!peekRect.IsEmpty) Look.Arrow(g, Color.Black, peekRect.X + peekRect.Width / 2, peekRect.Y + peekRect.Height / 2, 4, 'l');
             Look.Text(g, clockText, Look.UI, Color.Black, clockRect, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }

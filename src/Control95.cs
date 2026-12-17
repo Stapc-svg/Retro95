@@ -352,9 +352,22 @@ namespace Retro95
             [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
         }
 
+        static IAudioEndpointVolume cached;
+        static DateTime cachedAt;
+        static bool failedLogged;
+
+        /// <summary>The default speakers' volume control (looked up again every few seconds, in case the speakers change).</summary>
         static IAudioEndpointVolume Endpoint()
         {
             if (!Native.IsWindows) return null;
+            if (cached != null && (DateTime.Now - cachedAt).TotalSeconds < 3) return cached;
+            cached = Find();
+            cachedAt = DateTime.Now;
+            return cached;
+        }
+
+        static IAudioEndpointVolume Find()
+        {
             try
             {
                 var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
@@ -365,7 +378,7 @@ namespace Retro95
                 if (dev.Activate(ref iid, 0x17 /* CLSCTX_ALL */, IntPtr.Zero, out o) != 0) return null;
                 return o as IAudioEndpointVolume;
             }
-            catch (Exception ex) { Program.Log(ex); return null; }
+            catch (Exception ex) { if (!failedLogged) { failedLogged = true; Program.Log(ex); } return null; }
         }
 
         public static bool Get(out float volume, out bool mute)
@@ -373,7 +386,8 @@ namespace Retro95
             volume = 0; mute = false;
             var ep = Endpoint();
             if (ep == null) return false;
-            return ep.GetMasterVolumeLevelScalar(out volume) == 0 && ep.GetMute(out mute) == 0;
+            try { return ep.GetMasterVolumeLevelScalar(out volume) == 0 && ep.GetMute(out mute) == 0; }
+            catch { cached = null; return false; }
         }
         public static void SetVolume(float v) { var ep = Endpoint(); if (ep != null) ep.SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, v)), IntPtr.Zero); }
         public static void SetMute(bool m) { var ep = Endpoint(); if (ep != null) ep.SetMute(m, IntPtr.Zero); }
