@@ -6,9 +6,6 @@ place, along with its own versions of the apps you'd expect from that era.
 
 ![Retro95 desktop with the Start menu and Control Panel](docs/shell.png)
 
-It is a separate program from GlassDesk. It lives in this folder and builds on
-its own.
-
 ## What's included
 
 **Shell**
