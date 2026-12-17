@@ -19,6 +19,26 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A tag whose commit isn't in main's history was left behind when the history was rewritten
+      # (to take a personal email out of an old commit): move it to the newest commit, so the old
+      # history isn't kept alive by it.
+      - name: Move tags left behind by a history rewrite
+        shell: pwsh
+        run: |
+          git fetch --tags --force origin
+          foreach ($t in (git tag)) {
+            $c = git rev-list -n 1 $t
+            git merge-base --is-ancestor $c HEAD
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "Moving tag $t from $c to ${{ github.sha }}"
+              git tag -f $t "${{ github.sha }}"
+              git push -f origin "refs/tags/$t"
+            }
+          }
+          $global:LASTEXITCODE = 0
 
       - name: Build with the .NET Framework C# compiler
         shell: cmd
