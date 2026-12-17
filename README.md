@@ -80,10 +80,17 @@ away; other windows change when you open them again.
 
 ## Download
 
-The ready-made program is [`dist/Retro95.exe`](dist/Retro95.exe). It's a single file with nothing to install:
-download it and double-click it. Windows may warn that it doesn't know the program, because it isn't
-signed. Click **More info → Run anyway**. It needs .NET Framework 4.5 or later, which Windows 10
-and 11 already have.
+Download **[`dist/Retro95-Setup.exe`](dist/Retro95-Setup.exe)** and double-click it. The setup wizard
+lets you choose a folder, adds Start menu and desktop shortcuts, and shows its progress. It installs
+for your user only, so it doesn't need administrator rights. Remove Retro95 in **Settings → Apps →
+Installed apps**, or with *Uninstall Retro95* in the Start menu. The uninstaller brings the Windows 11
+taskbar back first.
+
+Windows may warn that it doesn't know the program, because it isn't signed. Click **More info → Run
+anyway**. Retro95 needs .NET Framework 4.5 or later, which Windows 10 and 11 already have.
+
+Prefer no installer? [`dist/Retro95.exe`](dist/Retro95.exe) is the program on its own: put it anywhere and
+double-click it.
 
 ## Build
 
@@ -94,7 +101,7 @@ cd retro95
 build.bat
 ```
 
-This produces `build\Retro95.exe`. On Linux you can build it with Mono's `mcs` by
+This produces `build\Retro95.exe` and the installer `build\Retro95-Setup.exe`. On Linux you can build it with Mono's `mcs` by
 running `./build.sh`, and run the self-tests with `tests/run.sh`.
 
 ## Run
