@@ -1,0 +1,472 @@
+// Retro95 - 1995 caption buttons on other apps' windows.
+// Retro95 can't change how another program draws its title bar, so it lays a small window of its own over the
+// Windows 11 minimize / maximize / close buttons. The window follows its app around, sits just above it in the
+// window stack (so other windows still cover it), and sends the app the same commands its own buttons send.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace Retro95
+{
+    internal class CaptionButtons : IDisposable
+    {
+        delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+        [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint tid, uint flags);
+        [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Native.RECT r);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out Native.RECT r, int size);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, uint pid);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int cls, out int info, int size, out int ret);
+
+        const uint EVENT_SYSTEM_FOREGROUND = 0x3, EVENT_SYSTEM_MOVESIZEEND = 0xB, EVENT_SYSTEM_MINIMIZESTART = 0x16, EVENT_SYSTEM_MINIMIZEEND = 0x17;
+        const uint EVENT_OBJECT_DESTROY = 0x8001, EVENT_OBJECT_SHOW = 0x8002, EVENT_OBJECT_HIDE = 0x8003, EVENT_OBJECT_REORDER = 0x8004;
+        const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B, EVENT_OBJECT_NAMECHANGE = 0x800C, EVENT_OBJECT_CLOAKED = 0x8017, EVENT_OBJECT_UNCLOAKED = 0x8018;
+        const uint WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
+        const int DWMWA_CAPTION_BUTTON_BOUNDS = 5, DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+        const uint GW_HWNDPREV = 3;
+        const int WS_CAPTION = 0xC00000;
+        static readonly IntPtr HWND_TOP = IntPtr.Zero;
+
+        readonly Shell shell;
+        readonly Dictionary<IntPtr, Overlay> overlays = new Dictionary<IntPtr, Overlay>();
+        readonly HashSet<IntPtr> ours = new HashSet<IntPtr>();
+        readonly Dictionary<uint, bool> skipPid = new Dictionary<uint, bool>();
+        readonly WinEventProc proc;
+        readonly List<IntPtr> hooks = new List<IntPtr>();
+        readonly Timer timer, sampler;
+        readonly HashSet<IntPtr> toSample = new HashSet<IntPtr>();
+        bool syncQueued;
+        DateTime pidsCleared = DateTime.Now;
+        readonly Control invoker;
+
+        public CaptionButtons(Shell shell, Control invoker)
+        {
+            this.shell = shell;
+            this.invoker = invoker;
+            proc = OnEvent;
+            uint flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+            hooks.Add(SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, proc, 0, 0, flags));
+            hooks.Add(SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, proc, 0, 0, flags));
+            hooks.Add(SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, proc, 0, 0, flags));
+            hooks.Add(SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_REORDER, IntPtr.Zero, proc, 0, 0, flags));
+            hooks.Add(SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, proc, 0, 0, flags));
+            hooks.Add(SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, IntPtr.Zero, proc, 0, 0, flags));
+            hooks.Add(SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, IntPtr.Zero, proc, 0, 0, flags));
+            timer = new Timer { Interval = 500 };
+            timer.Tick += delegate { SyncAll(); };
+            timer.Start();
+            sampler = new Timer { Interval = 180 };
+            sampler.Tick += delegate { sampler.Stop(); SampleQueued(); };
+            SyncAll();
+        }
+
+        public void Dispose()
+        {
+            foreach (var h in hooks) if (h != IntPtr.Zero) UnhookWinEvent(h);
+            hooks.Clear();
+            timer.Stop(); timer.Dispose();
+            sampler.Stop(); sampler.Dispose();
+            foreach (var o in overlays.Values) o.Close();
+            overlays.Clear(); ours.Clear();
+        }
+
+        void OnEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+        {
+            try
+            {
+                if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero || ours.Contains(hwnd)) return;
+                Overlay o;
+                if (ev == EVENT_OBJECT_NAMECHANGE)
+                {
+                    if (overlays.TryGetValue(hwnd, out o)) o.SetTitle(Native.Title(hwnd));
+                    return;
+                }
+                if (ev == EVENT_OBJECT_LOCATIONCHANGE)
+                {
+                    if (overlays.TryGetValue(hwnd, out o)) Sync(hwnd, o);
+                    return;
+                }
+                if (ev == EVENT_SYSTEM_FOREGROUND || ev == EVENT_SYSTEM_MOVESIZEEND || ev == EVENT_SYSTEM_MINIMIZEEND)
+                {
+                    // the title bar's colour changes when a window becomes active, so look at it again
+                    foreach (var k in overlays.Keys) toSample.Add(k);
+                    sampler.Stop(); sampler.Start();
+                }
+                QueueSync();
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+
+        void QueueSync()
+        {
+            if (syncQueued) return;
+            syncQueued = true;
+            invoker.BeginInvoke((MethodInvoker)delegate { syncQueued = false; SyncAll(); });
+        }
+
+        void SyncAll()
+        {
+            try
+            {
+                if ((DateTime.Now - pidsCleared).TotalMinutes > 5) { skipPid.Clear(); pidsCleared = DateTime.Now; }
+                var wins = Native.TaskWindows(h => ours.Contains(h) || shell.IsShellWindow(h));
+                var keep = new HashSet<IntPtr>();
+                foreach (var h in wins)
+                {
+                    if (!Wanted(h)) continue;
+                    keep.Add(h);
+                    Overlay o;
+                    if (!overlays.TryGetValue(h, out o))
+                    {
+                        o = new Overlay(h);
+                        o.SetTitle(Native.Title(h));
+                        try { var ic = Native.WindowIcon(h, false); if (ic != null) o.AppIcon = ic.ToBitmap(); } catch { }
+                        overlays[h] = o;
+                        ours.Add(o.Handle);
+                        toSample.Add(h);
+                        sampler.Stop(); sampler.Start();
+                    }
+                    Sync(h, o);
+                }
+                foreach (var h in new List<IntPtr>(overlays.Keys))
+                    if (!keep.Contains(h))
+                    {
+                        var o = overlays[h];
+                        overlays.Remove(h); ours.Remove(o.Handle);
+                        o.Close();
+                    }
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+
+        bool Wanted(IntPtr h)
+        {
+            if (Native.IsIconic(h)) return false;
+            int style = Native.GetWindowLong(h, Native.GWL_STYLE);
+            if ((style & Native.WS_SYSMENU) == 0 && (style & WS_CAPTION) != WS_CAPTION) return false;
+            uint pid; Native.GetWindowThreadProcessId(h, out pid);
+            if (SkipProcess(pid)) return false;
+            // full-screen games and videos keep their screen to themselves
+            var fr = Frame(h);
+            var mon = Screen.FromHandle(h).Bounds;
+            if (fr.Contains(mon) && !Native.IsZoomed(h)) return false;
+            return true;
+        }
+
+        /// <summary>Retro95's own windows already have 1995 buttons; elevated (administrator) apps don't take
+        /// commands from a normal program, so they keep their own.</summary>
+        bool SkipProcess(uint pid)
+        {
+            bool skip;
+            if (skipPid.TryGetValue(pid, out skip)) return skip;
+            skip = false;
+            try
+            {
+                var me = Process.GetCurrentProcess();
+                if (pid == (uint)me.Id) skip = true;
+                else
+                    using (var p = Process.GetProcessById((int)pid))
+                        if (string.Equals(p.ProcessName, me.ProcessName, StringComparison.OrdinalIgnoreCase)) skip = true;
+            }
+            catch { }
+            if (!skip && !Elevated(0) && Elevated(pid)) skip = true;
+            skipPid[pid] = skip;
+            return skip;
+        }
+
+        static bool Elevated(uint pid)
+        {
+            IntPtr proc = pid == 0 ? Process.GetCurrentProcess().Handle : OpenProcess(0x1000, false, pid);
+            if (proc == IntPtr.Zero) return true; // can't even look: treat it as out of reach
+            try
+            {
+                IntPtr tok;
+                if (!OpenProcessToken(proc, 8, out tok)) return true;
+                try
+                {
+                    int elevated, ret;
+                    return GetTokenInformation(tok, 20, out elevated, 4, out ret) && elevated != 0;
+                }
+                finally { CloseHandle(tok); }
+            }
+            finally { if (pid != 0) CloseHandle(proc); }
+        }
+
+        static Rectangle Frame(IntPtr h)
+        {
+            Native.RECT r;
+            if (DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(Native.RECT))) == 0 && r.Right > r.Left)
+                return r.ToRect();
+            GetWindowRect(h, out r);
+            return r.ToRect();
+        }
+
+        /// <summary>Where Windows 11 draws the app's caption buttons, on the screen.</summary>
+        static Rectangle ButtonArea(IntPtr h, int count)
+        {
+            Native.RECT wr; GetWindowRect(h, out wr);
+            Native.RECT b;
+            if (DwmGetWindowAttribute(h, DWMWA_CAPTION_BUTTON_BOUNDS, out b, Marshal.SizeOf(typeof(Native.RECT))) == 0)
+            {
+                var r = Rectangle.FromLTRB(wr.Left + b.Left, wr.Top + b.Top, wr.Left + b.Right, wr.Top + b.Bottom);
+                if (r.Width >= 20 && r.Height >= 10 && r.Height < 120) return r;
+            }
+            // apps that draw their own title bar: Windows 11's usual 46 x 30 buttons in the top-right corner
+            int dpi = 96;
+            try { dpi = (int)GetDpiForWindow(h); } catch { }
+            if (dpi <= 0) dpi = 96;
+            var fr = Frame(h);
+            int bw = 46 * dpi / 96, bh = 30 * dpi / 96;
+            return new Rectangle(fr.Right - bw * count, fr.Top, bw * count, bh);
+        }
+
+        void Sync(IntPtr h, Overlay o)
+        {
+            if (!Native.IsWindow(h) || Native.IsIconic(h) || !Native.IsWindowVisible(h)) { o.Hide2(); return; }
+            int style = Native.GetWindowLong(h, Native.GWL_STYLE);
+            o.CanMin = (style & Native.WS_MINIMIZEBOX) != 0;
+            o.CanMax = (style & Native.WS_MAXIMIZEBOX) != 0;
+            o.Maximized = Native.IsZoomed(h);
+            var area = ButtonArea(h, o.CanMin || o.CanMax ? 3 : 1);
+            o.Active = Native.GetForegroundWindow() == h;
+            o.Full = Prefs.Get("ClassicTitles", true) && StandardCaption(h, area);
+            if (o.Full)
+            {
+                // the whole title bar, from the window's left edge to its right edge
+                var fr = Frame(h);
+                o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, Look.P(18))));
+            }
+            else o.Place(area);
+
+            // keep it directly above its window: windows on top of the app also cover its buttons
+            IntPtr prev = Native.GetWindow(h, GW_HWNDPREV);
+            if (prev != o.Handle)
+            {
+                bool top = (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
+                bool prevTop = prev != IntPtr.Zero && (Native.GetWindowLong(prev, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
+                IntPtr after = prev == IntPtr.Zero ? (top ? Native.HWND_TOPMOST : HWND_TOP) : (prevTop && !top ? HWND_TOP : prev);
+                if (!top && (Native.GetWindowLong(o.Handle, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0)
+                    Native.SetWindowPos(o.Handle, new IntPtr(-2), 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); // HWND_NOTOPMOST
+                Native.SetWindowPos(o.Handle, after, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            }
+            o.Show2();
+        }
+
+        /// <summary>True if Windows draws this window's title bar. Apps that draw their own (tabs or menus in the
+        /// title bar, like Chrome or VS Code) only get the 1995 buttons, so nothing of theirs gets covered.</summary>
+        static bool StandardCaption(IntPtr h, Rectangle area)
+        {
+            int style = Native.GetWindowLong(h, Native.GWL_STYLE);
+            if ((style & WS_CAPTION) != WS_CAPTION) return false;
+            string cls = Native.ClassOf(h);
+            if (cls == "ApplicationFrameWindow" || cls == "Chrome_WidgetWin_1" || cls == "MozillaWindowClass") return false;
+            var p = Point.Empty;
+            if (!ClientToScreen(h, ref p)) return false;
+            // the app's own content starts below Windows' title bar
+            return p.Y >= area.Bottom - Look.P(2);
+        }
+
+        void SampleQueued()
+        {
+            if (toSample.Count == 0) return;
+            IntPtr dc = GetDC(IntPtr.Zero);
+            try
+            {
+                foreach (var h in toSample)
+                {
+                    Overlay o;
+                    if (!overlays.TryGetValue(h, out o) || !o.Visible || o.Full) continue;
+                    // the title bar just left of the buttons
+                    var b = o.Bounds;
+                    uint c = GetPixel(dc, b.Left - Look.P(3), b.Top + b.Height / 2);
+                    if (c != 0xFFFFFFFF) o.SetBack(Color.FromArgb((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF)));
+                }
+            }
+            finally { ReleaseDC(IntPtr.Zero, dc); toSample.Clear(); }
+        }
+
+        /// <summary>The little window with the three 1995 buttons.</summary>
+        class Overlay : Form
+        {
+            readonly IntPtr target;
+            public bool CanMin, CanMax, Maximized;
+            public Bitmap AppIcon;
+            bool full, activeNow = true;
+            string title = "";
+            public bool Full { get { return full; } set { if (full != value) { full = value; Invalidate(); } } }
+            public bool Active { get { return activeNow; } set { if (activeNow != value) { activeNow = value; Invalidate(); } } }
+            public void SetTitle(string t) { if (t == null) t = ""; if (t != title) { title = t; Invalidate(); } }
+            Color back = Color.White;
+            int down = -1; bool inside;
+
+            public Overlay(IntPtr target)
+            {
+                this.target = target;
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                DoubleBuffered = true;
+                BackColor = back;
+                Size = new Size(1, 1);
+                CreateHandle();
+            }
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var cp = base.CreateParams;
+                    cp.Style = unchecked((int)0x80000000); // WS_POPUP
+                    cp.ExStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE;
+                    return cp;
+                }
+            }
+            protected override bool ShowWithoutActivation { get { return true; } }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == Native.WM_MOUSEACTIVATE) { m.Result = new IntPtr(Native.MA_NOACTIVATE); return; }
+                base.WndProc(ref m);
+            }
+
+            public void Place(Rectangle r)
+            {
+                if (Bounds != r) { Native.SetWindowPos(Handle, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE); Invalidate(); }
+                else Invalidate();
+            }
+            public void Show2() { if (!Visible) { Native.ShowWindow(Handle, Native.SW_SHOWNA); Visible = true; } }
+            public void Hide2() { if (Visible) Visible = false; }
+            public void SetBack(Color c) { if (c != back) { back = c; BackColor = c; Invalidate(); } }
+
+            /// <summary>The navy bar (full mode): inside a 3-pixel grey window edge.</summary>
+            Rectangle Bar { get { int f = Look.P(4); return new Rectangle(f, f, Math.Max(0, ClientSize.Width - f * 2), Math.Max(0, ClientSize.Height - f - Look.S)); } }
+            Rectangle IconRect { get { var t = Bar; int sz = Look.P(16); return new Rectangle(t.X + Look.P(2), t.Y + (t.Height - sz) / 2, sz, sz); } }
+
+            Rectangle ButtonRect(int which)
+            {
+                int bw = Look.P(16), bh = Look.P(14);
+                int y = (ClientSize.Height - bh) / 2;
+                int x = ClientSize.Width - Look.P(6) - bw;      // close
+                if (full) { var t = Bar; y = t.Y + (t.Height - bh) / 2; x = t.Right - Look.P(2) - bw; }
+                if (which == 2) return new Rectangle(x, y, bw, bh);
+                if (!CanMin && !CanMax) return Rectangle.Empty;
+                x -= Look.P(2) + bw;
+                if (which == 1) return new Rectangle(x, y, bw, bh);
+                return new Rectangle(x - bw, y, bw, bh);
+            }
+            int ButtonAt(Point p)
+            {
+                for (int i = 0; i < 3; i++) { var r = ButtonRect(i); if (!r.IsEmpty && r.Contains(p)) return i; }
+                return -1;
+            }
+            bool CanUse(int which) { return which == 2 || (which == 0 && CanMin) || (which == 1 && CanMax); }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                if (full) PaintTitle(g);
+                else using (var b = new SolidBrush(back)) g.FillRectangle(b, ClientRectangle);
+                for (int i = 0; i < 3; i++)
+                {
+                    var r = ButtonRect(i);
+                    if (r.IsEmpty) continue;
+                    Window95.PaintCaptionButton(e.Graphics, r, i, down == i && inside, Maximized, CanUse(i));
+                }
+            }
+
+            void PaintTitle(Graphics g)
+            {
+                var all = ClientRectangle;
+                using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, all);
+                // the raised window edge (top and sides; the app's own border carries on below)
+                int s = Look.S;
+                using (var l = new SolidBrush(Look.Light)) { g.FillRectangle(l, 0, 0, all.Width, s); g.FillRectangle(l, 0, 0, s, all.Height); }
+                using (var w = new SolidBrush(Look.White)) { g.FillRectangle(w, s, s, all.Width - 2 * s, s); g.FillRectangle(w, s, s, s, all.Height); }
+                using (var d = new SolidBrush(Look.Dark)) g.FillRectangle(d, all.Width - s, 0, s, all.Height);
+                using (var sh = new SolidBrush(Look.Shadow)) g.FillRectangle(sh, all.Width - 2 * s, s, s, all.Height);
+                var t = Bar;
+                if (t.Width <= 0 || t.Height <= 0) return;
+                bool on = activeNow;
+                if (Prefs.Get("Gradient", false))
+                    using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(t, on ? Look.Navy : Look.Shadow, on ? Look.NavyLight : Look.Face, 0f)) g.FillRectangle(b, t);
+                else
+                    using (var b = new SolidBrush(on ? Look.Navy : Look.Shadow)) g.FillRectangle(b, t);
+                int tx = t.X + Look.P(3);
+                if (AppIcon != null)
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(AppIcon, IconRect);
+                    tx = IconRect.Right + Look.P(3);
+                }
+                int right = t.Right;
+                for (int i = 0; i < 3; i++) { var br = ButtonRect(i); if (!br.IsEmpty) right = Math.Min(right, br.X); }
+                Look.Text(g, title, Look.Bold, on ? Color.White : Look.Face, new Rectangle(tx, t.Y, Math.Max(0, right - tx - s), t.Height),
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+            }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (full && e.Button == MouseButtons.Left && IconRect.Contains(e.Location))
+                {
+                    // the 1995 window menu lives behind the icon; double-click it to close
+                    if (e.Clicks >= 2) Command(Native.SC_CLOSE); else ShowSystemMenu();
+                    return;
+                }
+                int b = ButtonAt(e.Location);
+                if (e.Button == MouseButtons.Right) { ShowSystemMenu(); return; }
+                if (e.Button != MouseButtons.Left) return;
+                if (b >= 0 && CanUse(b)) { down = b; inside = true; Capture = true; Invalidate(); return; }
+                // the empty part works like the title bar: drag to move, double-click to maximize
+                if (e.Clicks >= 2) { Command(Native.IsZoomed(target) ? Native.SC_RESTORE : Native.SC_MAXIMIZE); return; }
+                Native.Activate(target);
+                Capture = false;
+                var p = Cursor.Position;
+                Native.PostMessage(target, 0xA1, new IntPtr(2), new IntPtr((p.Y << 16) | (p.X & 0xFFFF))); // WM_NCLBUTTONDOWN, HTCAPTION
+            }
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                if (down < 0) return;
+                bool now = ButtonRect(down).Contains(e.Location);
+                if (now != inside) { inside = now; Invalidate(); }
+            }
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (down < 0) return;
+                int b = down; bool hit = inside;
+                down = -1; inside = false; Capture = false; Invalidate();
+                if (!hit) return;
+                if (b == 0) Command(Native.SC_MINIMIZE);
+                else if (b == 1) Command(Native.IsZoomed(target) ? Native.SC_RESTORE : Native.SC_MAXIMIZE);
+                else Command(Native.SC_CLOSE);
+            }
+
+            void Command(int sc)
+            {
+                if (Native.PostMessage(target, Native.WM_SYSCOMMAND, new IntPtr(sc), IntPtr.Zero)) return;
+                // some windows ignore posted commands from other programs
+                if (sc == Native.SC_CLOSE) Native.PostMessage(target, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                else Native.ShowWindowAsync(target, sc == Native.SC_MINIMIZE ? Native.SW_MINIMIZE : sc == Native.SC_MAXIMIZE ? Native.SW_MAXIMIZE : Native.SW_RESTORE);
+            }
+
+            void ShowSystemMenu()
+            {
+                var p = Cursor.Position;
+                Native.Activate(target);
+                Native.PostMessage(target, 0x313, IntPtr.Zero, new IntPtr((p.Y << 16) | (p.X & 0xFFFF))); // the window's own system menu
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds and runs the self test (Linux: needs Mono and Xvfb).
+cd "$(dirname "$0")/.."
+REF=/usr/lib/mono/4.5-api
+mkdir -p build
+mcs -langversion:5 -target:exe -nowarn:1690,219,414,108 -noconfig -nostdlib -sdk:4.5 -main:Retro95.SelfTest \
+  -lib:$REF -r:$REF/mscorlib.dll -r:$REF/System.dll -r:$REF/System.Core.dll \
+  -r:$REF/System.Windows.Forms.dll -r:$REF/System.Drawing.dll -r:$REF/Microsoft.VisualBasic.dll \
+  -out:build/SelfTest.exe src/*.cs tests/SelfTest.cs || exit 1
+xvfb-run -a mono --debug build/SelfTest.exe
