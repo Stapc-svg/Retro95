@@ -42,6 +42,7 @@ namespace Retro95
                 case "datetime": main = new DateTimeProperties(); break;
                 case "volume": main = new VolumeControl(); break;
                 case "system": main = new SystemProperties(); break;
+                case "alttab": main = AltTab.Sample(new[] { "Exploring - C:\\", "Untitled - Notepad", "Paint", "Calculator", "Mines", "Control Panel" }, new[] { "explorer", "notepad", "paint", "calc", "mines", "control" }); break;
                 case "closeprogram": main = new CloseProgram(delegate { }); break;
                 case "center": ControlCenter.Toggle(null); main = Application.OpenForms[Application.OpenForms.Count - 1]; break;
                 case "balloon":
@@ -62,6 +63,12 @@ namespace Retro95
                     break;
                 default:
                     if (what.StartsWith("sheet:")) { main = Settings95.Make(what.Substring(6)); break; }
+                    if (what.StartsWith("taskbar:"))
+                    {
+                        main = Dialogs.TaskbarProperties(null); int tab = int.Parse(what.Substring(8));
+                        after = delegate { foreach (Control c in main.Controls) { var tc = c as TabControl; if (tc != null) tc.SelectedIndex = tab; } };
+                        break;
+                    }
                     if (what.StartsWith("system:")) { main = new SystemProperties(what.Substring(7)); break; }
                     main = new Explorer(Shell.MyComputer, false); break;
             }

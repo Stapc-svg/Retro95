@@ -339,10 +339,12 @@ namespace Retro95
                 shotKeys = Prefs.Get("ClassicScreenshot", true);
                 sysKeys = SystemApps.On;
                 volKeys = Sounds.On;
-                return winKey || shotKeys || sysKeys || volKeys;
+                altTab = Prefs.Get("ClassicAltTab", true);
+                return winKey || shotKeys || sysKeys || volKeys || altTab;
             }
         }
-        bool winKey = true, shotKeys = true, sysKeys = true, volKeys = true;
+        bool winKey = true, shotKeys = true, sysKeys = true, volKeys = true, altTab = true;
+        bool switching;
 
         void InstallHook()
         {
@@ -375,6 +377,43 @@ namespace Retro95
                 bool winHeld = Native.GetAsyncKeyState(0x5B) < 0 || Native.GetAsyncKeyState(0x5C) < 0;
                 // the volume keys: Windows changes the volume, Retro95 rings the 1995 "ding" at the new level
                 if (volKeys && up && (k.vkCode == 0xAE || k.vkCode == 0xAF)) Sounds.VolumeDing();
+                // Alt+Tab: the 1995 switcher (Shift+Tab goes back, Esc cancels, letting go of Alt switches)
+                if (!injected && altTab)
+                {
+                    bool altKey = k.vkCode == 0x12 || k.vkCode == 0xA4 || k.vkCode == 0xA5;
+                    if (k.vkCode == 0x09 && down && (alt || (k.flags & 0x20) != 0) && !ctrl && !winHeld)
+                    {
+                        switching = true;
+                        bool back = shift;
+                        invoker.BeginInvoke((MethodInvoker)delegate { AltTab.Step(this, back); });
+                        return (IntPtr)1;
+                    }
+                    if (switching)
+                    {
+                        if (k.vkCode == 0x09) return (IntPtr)1;
+                        if (k.vkCode == 0x1B && down)
+                        {
+                            switching = false; swallowedKey = 0x1B;
+                            Mask();
+                            invoker.BeginInvoke((MethodInvoker)AltTab.Cancel);
+                            return (IntPtr)1;
+                        }
+                        if (down && (k.vkCode == 0x25 || k.vkCode == 0x26 || k.vkCode == 0x27 || k.vkCode == 0x28))
+                        {
+                            int d = k.vkCode == 0x25 || k.vkCode == 0x26 ? -1 : 1;
+                            invoker.BeginInvoke((MethodInvoker)delegate { AltTab.Arrow(d); });
+                            return (IntPtr)1;
+                        }
+                        if (k.vkCode == 0x25 || k.vkCode == 0x26 || k.vkCode == 0x27 || k.vkCode == 0x28) return (IntPtr)1;
+                        if (altKey && up)
+                        {
+                            switching = false;
+                            // a dummy key first, so the lone Alt doesn't open the menu of the window you leave
+                            Mask();
+                            invoker.BeginInvoke((MethodInvoker)AltTab.Commit);
+                        }
+                    }
+                }
                 if (!injected && shotKeys)
                 {
                     // Print Screen: the whole screen; Alt+Print Screen: the active window

@@ -39,6 +39,9 @@ place, along with its own versions of the apps you'd expect from that era.
   right-click menu. Colour, wallpaper and pattern come from Display Properties
 - The Windows key, Ctrl+Esc, Win+E and Win+R open Retro95's Start menu, Explorer and
   Run box instead of the Windows 11 ones
+- **Alt+Tab** shows the 1995 switcher: a grey box in the middle of the screen with the icon of every open
+  window and the title of the chosen one. Keep Alt held and press Tab (Shift+Tab goes back, the arrow keys
+  and the mouse work too), let go of Alt to switch, press Esc to cancel. Turn it off in *Taskbar Properties*
 - Right-click the taskbar for Cascade, Tile, Minimize All, Task Manager and Properties.
   You can auto-hide the taskbar
 - Sound effects, all made by Retro95 itself (no recordings are included): a start-up tune, a "ding" when you

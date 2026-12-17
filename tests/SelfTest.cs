@@ -178,6 +178,7 @@ namespace Retro95
                 if (form != null) { form.CreateControl(); form.Dispose(); }
             }
             var sp = new SystemProperties("Options"); sp.CreateControl(); sp.Dispose();
+            var at = AltTab.Sample(new[] { "One", "Two" }, new[] { "notepad", "paint" }); at.CreateControl(); Check(at.Width > 0 && at.Height > 0, "alt+tab box"); at.Dispose();
             Check(FileOps.Size(500) == "500 bytes" && FileOps.Size(2048) == "2KB" && FileOps.Size(3 * 1048576) == "3.0MB", "sizes");
             foreach (var n in new[] { "computer", "folder", "recycle", "logo", "notepad", "paint", "mines" })
                 Check(Icons.Get(n, true).Width == 32 * Look.S, "icon " + n);
