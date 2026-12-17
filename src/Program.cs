@@ -64,6 +64,8 @@ namespace Retro95
         {
             Form f = null;
             arg = (arg ?? "").Trim().Trim('"');
+            string n = name.ToLowerInvariant();
+            if ((n == "explorer" || n == "explore") && Shell.DeveloperMode) { Shell.WindowsExplorer(arg, n == "explore"); return 0; }
             switch (name.ToLowerInvariant())
             {
                 case "explorer": f = new Explorer(string.IsNullOrEmpty(arg) ? Shell.MyComputer : arg, false); break;
@@ -505,8 +507,25 @@ namespace Retro95
             }
             catch (Exception ex) { Program.Log(ex); }
         }
-        public static void OpenExplorer(string path, bool tree) { RunApp(tree ? "explore" : "explorer", path); }
-        public static void OpenControlPanel() { RunApp("explorer", ControlPanel); }
+        public static void OpenExplorer(string path, bool tree)
+        {
+            if (DeveloperMode) WindowsExplorer(path, tree);
+            else RunApp(tree ? "explore" : "explorer", path);
+        }
+
+        /// <summary>Developer mode: folders open in the regular Windows 11 File Explorer instead of Retro95's.</summary>
+        public static bool DeveloperMode { get { return Native.IsWindows && Prefs.Get("DeveloperMode", false); } }
+
+        public static void WindowsExplorer(string path, bool tree)
+        {
+            string target = string.IsNullOrEmpty(path) || path == MyComputer ? "shell:MyComputerFolder"
+                : path == ControlPanel ? "shell:ControlPanelFolder"
+                : path == RecycleBin ? "shell:RecycleBinFolder"
+                : "\"" + path.TrimEnd('\\') + (path.EndsWith(":\\") || path.EndsWith(":") ? "\\" : "") + "\"";
+            try { Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true }); }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+        public static void OpenControlPanel() { OpenExplorer(ControlPanel, false); }
 
         /// <summary>Opens a file: Retro95's own Notepad, Write and Paint take the files they know, everything else goes to Windows.</summary>
         public static void OpenFile(string path)

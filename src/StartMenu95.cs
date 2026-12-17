@@ -37,6 +37,7 @@ namespace Retro95
                 Small("&Printers", Icons.Get("printers", false), delegate { Shell.Launch("ms-settings:printers", ""); }),
                 Small("&Taskbar...", Icons.Get("taskbar", false), delegate { shell.ShowTaskbarProperties(); }),
                 Small("&Display...", Icons.Get("display", false), delegate { Shell.RunApp("display", ""); }),
+                DevModeItem(),
                 new ToolStripSeparator(),
                 Small("Windows &Settings", Icons.Get("system", false), delegate { Shell.Launch("ms-settings:", ""); }),
             });
@@ -52,6 +53,14 @@ namespace Retro95
             var shut = Big("Sh&ut Down...", "shutdown", delegate { shell.ShutDown(); });
 
             Items.AddRange(new ToolStripItem[] { programs, docs, settings, find, help, run, new ToolStripSeparator(), shut });
+        }
+
+        /// <summary>Settings > Developer Mode: a quick switch between Retro95's Explorer and the regular one.</summary>
+        ToolStripMenuItem DevModeItem()
+        {
+            var it = new ToolStripMenuItem("De&veloper Mode") { Checked = Shell.DeveloperMode, Enabled = Native.IsWindows, ToolTipText = "Open folders in the regular Windows Explorer" };
+            it.Click += delegate { Prefs.Set("DeveloperMode", !Prefs.Get("DeveloperMode", false)); };
+            return it;
         }
 
         ToolStripMenuItem Big(string text, string icon, EventHandler click)

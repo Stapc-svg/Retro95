@@ -20,6 +20,9 @@ place, along with its own versions of the apps you'd expect from that era.
   night light, and Windows 11's own quick settings and notifications
 - The 1995 minimize and restore animation: the title bar shrinks down to its taskbar button and grows
   back. Windows 11's own animation is switched off while Retro95 runs and comes back when it quits
+- Developer mode (*Start → Settings → Developer Mode*, or *Taskbar Properties*): folders, My Computer,
+  Control Panel, Win+E and "Windows Explorer" open the regular Windows 11 File Explorer instead of
+  Retro95's 1995 Explorer. Everything else stays 1995
 - Start menu with Programs (your real Start Menu shortcuts with their own icons; a folder holding a single
   program shows as that program, plus *Windows Apps* for Store apps), Documents (recent files), Settings,
   Find, Help, Run and Shut Down
