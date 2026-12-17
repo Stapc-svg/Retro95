@@ -1,0 +1,63 @@
+// Retro95 - "--preview <what>": opens one window, takes a screenshot of the screen after a moment and quits.
+// Used to make the README pictures and to check the look on a build machine.
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+
+namespace Retro95
+{
+    internal static class Preview
+    {
+        public static int Run(string what)
+        {
+            string output = Environment.GetEnvironmentVariable("RETRO95_SHOT") ?? "retro95-preview.png";
+            Form main; bool fullScreen = false;
+            Action after = null;
+            switch (what)
+            {
+                case "shell":
+                    Prefs.Set("Welcomed", true); Prefs.Set("Sound", false); Prefs.Set("WinKey", false);
+                    var shell = new Shell();
+                    main = new Explorer(Shell.ControlPanel, false);
+                    after = delegate { main.Location = new Point(Look.P(140), Look.P(60)); var t2 = new Timer { Interval = 800 }; t2.Tick += delegate { t2.Stop(); shell.ShowStartMenu(); }; t2.Start(); };
+                    fullScreen = true;
+                    break;
+                case "explorer": main = new Explorer(Shell.MyComputer, false); break;
+                case "explore": main = new Explorer(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), true); break;
+                case "control": main = new Explorer(Shell.ControlPanel, false); break;
+                case "notepad": main = new Notepad(""); after = delegate { ((Control)main.Controls[0]).Text = "Welcome to Retro95!\r\n\r\nThis is Notepad. Type here, then use File > Save.\r\n"; }; break;
+                case "write": main = new Write(""); break;
+                case "paint": main = new Paint(""); break;
+                case "calc": main = new Calculator(); break;
+                case "mines": main = new Mines(); break;
+                case "run": main = new RunDialog(); break;
+                case "find": main = new FindFiles(""); break;
+                case "display": main = new DisplayProperties(); break;
+                default: main = new Explorer(Shell.MyComputer, false); break;
+            }
+            var t = new Timer { Interval = 2500 };
+            t.Tick += delegate
+            {
+                t.Stop();
+                try
+                {
+                    var b = fullScreen ? Screen.PrimaryScreen.Bounds : main.Bounds;
+                    if (!fullScreen) b.Inflate(8, 8);
+                    var vs = SystemInformation.VirtualScreen;
+                    b.Intersect(vs);
+                    using (var bmp = new Bitmap(b.Width, b.Height))
+                    {
+                        using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(b.Location, Point.Empty, b.Size);
+                        bmp.Save(output, ImageFormat.Png);
+                    }
+                }
+                catch (Exception ex) { Console.Error.WriteLine(ex); }
+                Environment.Exit(0);
+            };
+            main.Shown += delegate { if (after != null) after(); t.Start(); };
+            Application.Run(main);
+            return 0;
+        }
+    }
+}

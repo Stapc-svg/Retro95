@@ -1,0 +1,20 @@
+@echo off
+rem Builds Retro95.exe with the C# compiler that is already part of Windows (.NET Framework 4.x).
+rem No downloads or installs needed.
+cd /d "%~dp0"
+set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
+if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
+if not exist "%CSC%" (
+  echo Could not find the .NET Framework C# compiler.
+  pause
+  exit /b 1
+)
+if not exist build mkdir build
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:retro95.ico /out:build\Retro95.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.VisualBasic.dll src\*.cs
+if errorlevel 1 (
+  echo.
+  echo Build failed.
+  pause
+  exit /b 1
+)
+echo Built build\Retro95.exe

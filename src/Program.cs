@@ -1,0 +1,447 @@
+// Retro95 - a 1995-style shell for Windows 11: entry point and the shell itself (taskbar, Start menu, desktop).
+// Every app (Explorer, Notepad, Paint...) runs as its own copy of Retro95.exe with --app, so one can't take the shell down.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: System.Reflection.AssemblyTitle("Retro95")]
+[assembly: System.Reflection.AssemblyCompany("Stapc-svg")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Stapc-svg")]
+[assembly: System.Reflection.AssemblyProduct("Retro95")]
+[assembly: System.Reflection.AssemblyDescription("A 1995-style shell for Windows 11")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+
+namespace Retro95
+{
+    internal static class Program
+    {
+        public static string User { get { return Environment.UserName.Replace("\\", "_"); } }
+
+        [STAThread]
+        static int Main(string[] args)
+        {
+            if (Native.IsWindows) { try { Native.SetProcessDPIAware(); } catch { } }
+            // no Application.EnableVisualStyles(): without it, Windows draws buttons, lists and scroll bars the classic way
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => { Log(e.Exception); Dialogs.Message(null, "This program has performed an illegal operation... just kidding. Something went wrong:\n\n" + e.Exception.Message, "Retro95", "error"); };
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log(e.ExceptionObject as Exception); Shell.RestoreWindowsTaskbar(); };
+            Look.Init();
+            Prefs.Load();
+
+            if (args.Length >= 1 && args[0] == "--restore") { Shell.RestoreWindowsTaskbar(); return 0; }
+            if (args.Length >= 2 && args[0] == "--app") return RunApp(args[1], args.Length > 2 ? string.Join(" ", args, 2, args.Length - 2) : "");
+            if (args.Length >= 2 && args[0] == "--preview") return Preview.Run(args[1]);
+            if (args.Length == 1 && !args[0].StartsWith("--"))
+            {
+                // a file or folder given on the command line (e.g. "Open with Retro95")
+                string a = args[0].Trim('"');
+                if (Directory.Exists(a)) return RunApp("explorer", a);
+                string ext = Path.GetExtension(a).ToLowerInvariant();
+                if (ext == ".bmp" || ext == ".png" || ext == ".gif" || ext == ".jpg") return RunApp("paint", a);
+                if (ext == ".rtf") return RunApp("write", a);
+                return RunApp("notepad", a);
+            }
+
+            bool first;
+            using (var mutex = new Mutex(true, "Retro95_Shell_" + User, out first))
+            {
+                if (!first) return RunApp("explorer", Shell.MyComputer);   // already running: open My Computer
+                var shell = new Shell();
+                try { Application.Run(shell); }
+                finally { shell.Cleanup(); }
+            }
+            return 0;
+        }
+
+        static int RunApp(string name, string arg)
+        {
+            Form f = null;
+            arg = (arg ?? "").Trim().Trim('"');
+            switch (name.ToLowerInvariant())
+            {
+                case "explorer": f = new Explorer(string.IsNullOrEmpty(arg) ? Shell.MyComputer : arg, false); break;
+                case "explore": f = new Explorer(string.IsNullOrEmpty(arg) ? Shell.MyComputer : arg, true); break;
+                case "notepad": f = new Notepad(arg); break;
+                case "write": f = new Write(arg); break;
+                case "paint": f = new Paint(arg); break;
+                case "calc": f = new Calculator(); break;
+                case "mines": f = new Mines(); break;
+                case "run": f = new RunDialog(); break;
+                case "find": f = new FindFiles(arg); break;
+                case "display": f = new DisplayProperties(); break;
+                case "about": Dialogs.About(null); return 0;
+                default: Dialogs.Message(null, "Cannot find the program '" + name + "'.", "Retro95", "error"); return 1;
+            }
+            Application.Run(f);
+            return 0;
+        }
+
+        public static void Log(Exception ex)
+        {
+            if (ex == null) return;
+            try
+            {
+                Directory.CreateDirectory(Prefs.Folder);
+                File.AppendAllText(Path.Combine(Prefs.Folder, "log.txt"), DateTime.Now + "  " + ex + Environment.NewLine + Environment.NewLine);
+            }
+            catch { }
+        }
+    }
+
+    internal class Shell : ApplicationContext
+    {
+        public const string MyComputer = "::computer", ControlPanel = "::control", RecycleBin = "::recycle";
+
+        public Taskbar Bar;
+        public Desktop Desk;
+        StartMenu start;
+        bool startOpen;
+        readonly System.Windows.Forms.Timer keepHidden = new System.Windows.Forms.Timer { Interval = 2000 };
+        IntPtr hook = IntPtr.Zero;
+        Native.LowLevelKeyboardProc hookProc;
+        bool winDown, winCombo;
+        Thread reloadThread;
+        EventWaitHandle reloadSignal;
+        volatile bool closing;
+        readonly Control invoker;
+
+        public bool StartMenuOpen { get { return startOpen; } }
+
+        public Shell()
+        {
+            invoker = new Control();
+            invoker.CreateControl();
+            var h = invoker.Handle;
+
+            if (Prefs.Get("ReplaceTaskbar", true)) HideWindowsTaskbar();
+            if (Prefs.Get("Desktop", true)) { Desk = new Desktop(this); Desk.Show(); }
+            Bar = new Taskbar(this);
+            Bar.Show();
+            keepHidden.Tick += delegate { if (Prefs.Get("ReplaceTaskbar", true) && !peeking) HideWindowsTaskbar(); };
+            keepHidden.Start();
+            if (Prefs.Get("WinKey", true)) InstallHook();
+
+            reloadSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Retro95_Reload_" + Program.User);
+            reloadThread = new Thread(delegate ()
+            {
+                while (!closing)
+                {
+                    if (reloadSignal.WaitOne(1000) && !closing)
+                        try { invoker.BeginInvoke((MethodInvoker)Reload); } catch { }
+                }
+            }) { IsBackground = true };
+            reloadThread.Start();
+
+            SystemEvents.SessionEnding += delegate { Cleanup(); };
+            if (Prefs.Get("Sound", true)) Chime.Play();
+            if (!Prefs.Get("Welcomed", false)) { Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); }); }
+        }
+
+        /// <summary>Another Retro95 window (Display Properties...) changed the settings: show the changes.</summary>
+        public void Reload()
+        {
+            Prefs.Load();
+            if (Prefs.Get("Desktop", true))
+            {
+                if (Desk == null || Desk.IsDisposed) { Desk = new Desktop(this); Desk.Show(); }
+                else Desk.Reload();
+            }
+            else if (Desk != null && !Desk.IsDisposed) { Desk.Close(); Desk = null; }
+            if (Prefs.Get("ReplaceTaskbar", true)) HideWindowsTaskbar(); else ShowWindowsTaskbar();
+            if (Prefs.Get("WinKey", true)) InstallHook(); else RemoveHook();
+            Bar.Reload();
+            foreach (Form f in Application.OpenForms) f.Invalidate(true);
+        }
+        public static void SignalReload()
+        {
+            try { using (var e = EventWaitHandle.OpenExisting("Retro95_Reload_" + Program.User)) e.Set(); } catch { }
+        }
+
+        public bool IsShellWindow(IntPtr h)
+        {
+            return (Bar != null && Bar.IsHandleCreated && h == Bar.Handle) || (Desk != null && !Desk.IsDisposed && Desk.IsHandleCreated && h == Desk.Handle);
+        }
+
+        // ---- the Start menu ----
+        public void ShowStartMenu()
+        {
+            if (startOpen) { CloseStartMenu(); return; }
+            if (start != null) { start.Dispose(); start = null; }
+            if (Native.IsWindows) Native.Activate(Bar.Handle);
+            start = new StartMenu(this);
+            start.Opened += delegate { startOpen = true; Bar.Invalidate(); };
+            start.Closed += delegate { startOpen = false; Bar.Invalidate(); };
+            Point p; Bar.StartRect(out p);
+            start.Show(new Point(p.X, Bar.Top + Look.P(2)), ToolStripDropDownDirection.AboveRight);
+            start.Focus();
+            if (start.Items.Count > 0) start.Items[0].Select();
+        }
+        public void CloseStartMenu() { if (start != null) start.Close(); }
+
+        public void ShowTaskbarProperties() { Dialogs.TaskbarProperties(this); }
+
+        /// <summary>Shows the Windows 11 taskbar for a while (for its tray icons: Wi-Fi, battery, hidden icons),
+        /// and brings the Retro95 taskbar back once the mouse has left the bottom of the screen for a few seconds.</summary>
+        bool peeking;
+        public void PeekWindowsTaskbar()
+        {
+            if (peeking || !Native.IsWindows) return;
+            peeking = true;
+            Bar.Hide();
+            ShowWindowsTaskbar();
+            int away = 0;
+            var t = new System.Windows.Forms.Timer { Interval = 250 };
+            t.Tick += delegate
+            {
+                var sb = Screen.PrimaryScreen.Bounds;
+                bool near = Cursor.Position.Y >= sb.Bottom - Look.P(80);
+                away = near ? 0 : away + 1;
+                if (away < 12) return;
+                t.Stop(); t.Dispose();
+                peeking = false;
+                if (Prefs.Get("ReplaceTaskbar", true)) HideWindowsTaskbar();
+                Bar.Show();
+                Bar.Reload();
+            };
+            t.Start();
+        }
+
+        public void ShutDown()
+        {
+            int choice = Dialogs.ShutDown();
+            switch (choice)
+            {
+                case 0: Cleanup(); Launch("shutdown.exe", "/s /t 0"); break;
+                case 1: Cleanup(); Launch("shutdown.exe", "/r /t 0"); break;
+                case 2: Cleanup(); Launch("shutdown.exe", "/l"); break;
+                case 3: ExitThread(); break;
+            }
+        }
+
+        // ---- the Windows key opens our Start menu ----
+        void InstallHook()
+        {
+            if (hook != IntPtr.Zero || !Native.IsWindows) return;
+            hookProc = HookProc;
+            hook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, hookProc, Native.GetModuleHandle(null), 0);
+        }
+        void RemoveHook()
+        {
+            if (hook == IntPtr.Zero) return;
+            Native.UnhookWindowsHookEx(hook); hook = IntPtr.Zero;
+        }
+        int swallowedKey;
+        static void Mask()
+        {
+            // an unassigned key press: Windows then treats the Windows key as part of a shortcut and keeps its own Start menu shut
+            Native.keybd_event(0xE8, 0, 0, IntPtr.Zero);
+            Native.keybd_event(0xE8, 0, Native.KEYEVENTF_KEYUP, IntPtr.Zero);
+        }
+        IntPtr HookProc(int code, IntPtr w, IntPtr l)
+        {
+            if (code >= 0)
+            {
+                var k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(l, typeof(Native.KBDLLHOOKSTRUCT));
+                int msg = w.ToInt32();
+                bool down = msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN, up = msg == Native.WM_KEYUP || msg == Native.WM_SYSKEYUP;
+                bool isWin = k.vkCode == Native.VK_LWIN || k.vkCode == Native.VK_RWIN;
+                bool injected = (k.flags & 0x10) != 0;
+                if (!injected)
+                {
+                    if (isWin && down) { if (!winDown) { winDown = true; winCombo = false; } }
+                    else if (isWin && up)
+                    {
+                        bool alone = winDown && !winCombo;
+                        winDown = false;
+                        if (alone)
+                        {
+                            // hold back the real key-up, send the dummy key and then the key-up ourselves
+                            Mask();
+                            Native.keybd_event((byte)k.vkCode, 0, Native.KEYEVENTF_KEYUP | 1 /* extended key */, IntPtr.Zero);
+                            invoker.BeginInvoke((MethodInvoker)ShowStartMenu);
+                            return (IntPtr)1;
+                        }
+                    }
+                    else if (winDown && down)
+                    {
+                        winCombo = true;
+                        // Win+E opens Retro95's Explorer, Win+R its Run box; every other Win shortcut stays Windows'
+                        if (k.vkCode == 'E' || k.vkCode == 'R')
+                        {
+                            swallowedKey = k.vkCode;
+                            Mask();
+                            if (k.vkCode == 'E') invoker.BeginInvoke((MethodInvoker)delegate { OpenExplorer(MyComputer, true); });
+                            else invoker.BeginInvoke((MethodInvoker)delegate { RunApp("run", ""); });
+                            return (IntPtr)1;
+                        }
+                    }
+                    else if (up && k.vkCode == swallowedKey) { swallowedKey = 0; return (IntPtr)1; }
+                }
+                // Ctrl+Esc also opens Start, like it always did
+                if (!injected && k.vkCode == 0x1B && down && (Control.ModifierKeys & Keys.Control) != 0 && (Control.ModifierKeys & (Keys.Alt | Keys.Shift)) == 0)
+                {
+                    invoker.BeginInvoke((MethodInvoker)ShowStartMenu);
+                    return (IntPtr)1;
+                }
+            }
+            return Native.CallNextHookEx(hook, code, w, l);
+        }
+
+        // ---- hiding and restoring the Windows 11 taskbar ----
+        static Native.RECT? savedWorkArea;
+
+        public static void HideWindowsTaskbar()
+        {
+            if (!Native.IsWindows) return;
+            if (savedWorkArea == null)
+            {
+                var r = new Native.RECT();
+                IntPtr p = Marshal.AllocHGlobal(Marshal.SizeOf(r));
+                try { Marshal.StructureToPtr(r, p, false); if (Native.SystemParametersInfo(Native.SPI_GETWORKAREA, 0, p, 0)) savedWorkArea = (Native.RECT)Marshal.PtrToStructure(p, typeof(Native.RECT)); }
+                finally { Marshal.FreeHGlobal(p); }
+                try { Prefs.Set("SavedWorkArea", savedWorkArea.Value.Left + "," + savedWorkArea.Value.Top + "," + savedWorkArea.Value.Right + "," + savedWorkArea.Value.Bottom); } catch { }
+            }
+            foreach (var h in Native.WindowsOfClass("Shell_TrayWnd")) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_HIDE);
+            foreach (var h in Native.WindowsOfClass("Shell_SecondaryTrayWnd")) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_HIDE);
+        }
+        static void ShowWindowsTaskbar()
+        {
+            if (!Native.IsWindows) return;
+            foreach (var h in Native.WindowsOfClass("Shell_TrayWnd")) Native.ShowWindow(h, Native.SW_SHOWNA);
+            foreach (var h in Native.WindowsOfClass("Shell_SecondaryTrayWnd")) Native.ShowWindow(h, Native.SW_SHOWNA);
+        }
+        /// <summary>Gives Windows back its own taskbar and work area. Safe to call any time, from any copy of Retro95.</summary>
+        public static void RestoreWindowsTaskbar()
+        {
+            if (!Native.IsWindows) return;
+            try
+            {
+                ShowWindowsTaskbar();
+                Native.RECT r;
+                if (savedWorkArea != null) r = savedWorkArea.Value;
+                else
+                {
+                    var parts = Prefs.Get("SavedWorkArea", "").Split(',');
+                    int a, b, c, d;
+                    if (parts.Length == 4 && int.TryParse(parts[0], out a) && int.TryParse(parts[1], out b) && int.TryParse(parts[2], out c) && int.TryParse(parts[3], out d))
+                        r = new Native.RECT { Left = a, Top = b, Right = c, Bottom = d };
+                    else return;
+                }
+                Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref r, Native.SPIF_SENDCHANGE);
+            }
+            catch { }
+        }
+
+        bool cleaned;
+        public void Cleanup()
+        {
+            if (cleaned) return;
+            cleaned = true;
+            closing = true;
+            RemoveHook();
+            try { if (Bar != null) Bar.RemoveAppBar(); } catch { }
+            RestoreWindowsTaskbar();
+        }
+        protected override void ExitThreadCore()
+        {
+            Cleanup();
+            try { if (Desk != null) Desk.Close(); if (Bar != null) Bar.Close(); } catch { }
+            base.ExitThreadCore();
+        }
+
+        // ---- starting things ----
+
+        /// <summary>Opens a file, folder, program or web address the way Windows would.</summary>
+        public static bool Launch(string file, string args)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(file) { UseShellExecute = true };
+                if (!string.IsNullOrEmpty(args)) psi.Arguments = args;
+                try { string dir = Path.GetDirectoryName(file); if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) psi.WorkingDirectory = dir; } catch { }
+                Process.Start(psi);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Dialogs.Message(null, "Cannot find the file '" + file + "' (or one of its components). Make sure the path and filename are correct and that all required libraries are available.\n\n" + ex.Message, file, "error");
+                return false;
+            }
+        }
+
+        /// <summary>Starts one of Retro95's own programs in its own process.</summary>
+        public static void RunApp(string name, string arg)
+        {
+            try
+            {
+                string a = "--app " + name;
+                if (!string.IsNullOrEmpty(arg)) a += " \"" + arg + "\"";
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath, a) { UseShellExecute = false });
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+        public static void OpenExplorer(string path, bool tree) { RunApp(tree ? "explore" : "explorer", path); }
+        public static void OpenControlPanel() { RunApp("explorer", ControlPanel); }
+
+        /// <summary>Opens a file: Retro95's own Notepad, Write and Paint take the files they know, everything else goes to Windows.</summary>
+        public static void OpenFile(string path)
+        {
+            if (Directory.Exists(path)) { OpenExplorer(path, false); return; }
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (Prefs.Get("OwnApps", true))
+            {
+                if (ext == ".txt" || ext == ".log" || ext == ".ini" || ext == ".inf" || ext == ".bat" || ext == ".cfg" || ext == ".md") { RunApp("notepad", path); return; }
+                if (ext == ".rtf") { RunApp("write", path); return; }
+                if (ext == ".bmp") { RunApp("paint", path); return; }
+            }
+            Launch(path, "");
+        }
+    }
+
+    /// <summary>A short made-up start-up chime (synthesized, so no sound file is needed).</summary>
+    internal static class Chime
+    {
+        public static void Play()
+        {
+            var t = new Thread(delegate ()
+            {
+                try
+                {
+                    const int rate = 22050;
+                    double[] notes = { 261.63, 392.00, 523.25, 659.25, 783.99 };   // C4 G4 C5 E5 G5
+                    double[] starts = { 0.0, 0.18, 0.36, 0.54, 0.80 };
+                    int n = (int)(rate * 3.2);
+                    var samples = new double[n];
+                    for (int k = 0; k < notes.Length; k++)
+                    {
+                        int s0 = (int)(starts[k] * rate);
+                        for (int i = s0; i < n; i++)
+                        {
+                            double tt = (i - s0) / (double)rate;
+                            double env = Math.Min(1, tt * 40) * Math.Exp(-tt * (k == notes.Length - 1 ? 1.2 : 2.0));
+                            double f = notes[k];
+                            samples[i] += env * (Math.Sin(2 * Math.PI * f * tt) + 0.35 * Math.Sin(4 * Math.PI * f * tt) + 0.12 * Math.Sin(6 * Math.PI * f * tt) + 0.2 * Math.Sin(2 * Math.PI * f * 1.003 * tt));
+                        }
+                    }
+                    var ms = new MemoryStream();
+                    var bw = new BinaryWriter(ms);
+                    bw.Write(new[] { 'R', 'I', 'F', 'F' }); bw.Write(36 + n * 2); bw.Write(new[] { 'W', 'A', 'V', 'E' });
+                    bw.Write(new[] { 'f', 'm', 't', ' ' }); bw.Write(16); bw.Write((short)1); bw.Write((short)1); bw.Write(rate); bw.Write(rate * 2); bw.Write((short)2); bw.Write((short)16);
+                    bw.Write(new[] { 'd', 'a', 't', 'a' }); bw.Write(n * 2);
+                    for (int i = 0; i < n; i++) bw.Write((short)Math.Max(-32000, Math.Min(32000, samples[i] * 5200)));
+                    ms.Position = 0;
+                    using (var p = new System.Media.SoundPlayer(ms)) p.PlaySync();
+                }
+                catch { }
+            }) { IsBackground = true };
+            t.Start();
+        }
+    }
+}
