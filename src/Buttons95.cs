@@ -247,7 +247,7 @@ namespace Retro95
             o.Active = Native.GetForegroundWindow() == h;
             // 1995 buttons were 16x14 on a 18-pixel title bar: make them as big, next to the Windows 11 title bar, as they
             // were next to the 1995 one (Windows 11's bar is much taller, so pixel-for-pixel copies looked tiny)
-            o.SetScale(Math.Max(Look.S, (area.Height * 3 / 4 + 7) / 14));
+            o.SetScale(Math.Max(Look.S, ((area.Height + o.Extra) * 3 / 4 + 7) / 14));
             o.Full = Prefs.Get("ClassicTitles", true) && StandardCaption(h, area);
             if (o.Full)
             {
@@ -255,7 +255,12 @@ namespace Retro95
                 var fr = Frame(h);
                 o.Place(new Rectangle(fr.Left, fr.Top, fr.Width, Math.Max(area.Bottom - fr.Top, 18 * o.Scale)));
             }
-            else o.Place(area);
+            else
+            {
+                // some apps draw their own, taller title bar: cover their buttons all the way down
+                if (o.Extra > 0) area.Height += o.Extra;
+                o.Place(area);
+            }
 
             // keep it directly above its window: windows on top of the app also cover its buttons
             IntPtr prev = Native.GetWindow(h, GW_HWNDPREV);
@@ -299,6 +304,7 @@ namespace Retro95
                     var b = o.Bounds;
                     uint c = GetPixel(dc, b.Left - Look.P(3), b.Top + b.Height / 2);
                     if (c != 0xFFFFFFFF) o.SetBack(Color.FromArgb((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF)));
+                    if (o.MeasurePeek()) Sync(h, o);
                 }
             }
             finally { ReleaseDC(IntPtr.Zero, dc); toSample.Clear(); }
@@ -369,7 +375,7 @@ namespace Retro95
             public void Show2()
             {
                 if (Visible) return;
-                if (!full) SampleNow();
+                if (!full) { SampleNow(); MeasurePeek(); }
                 Native.ShowWindow(Handle, Native.SW_SHOWNA); Visible = true;
             }
             /// <summary>Takes the colour of the app's title bar just left of the buttons, so the overlay blends in.</summary>
@@ -385,6 +391,48 @@ namespace Retro95
                 finally { ReleaseDC(IntPtr.Zero, dc); }
             }
             public void Hide2() { if (Visible) Visible = false; }
+            /// <summary>Extra height below the area Windows reported, found by looking for the app's own buttons
+            /// sticking out underneath (apps that draw a taller title bar of their own).</summary>
+            public int Extra;
+            int peekChecks;
+
+            public bool MeasurePeek()
+            {
+                if (full || peekChecks >= 3 || !Native.IsWindows) return false;
+                peekChecks++;
+                var b = Bounds;
+                if (b.Width <= 4 || b.Height <= 4) return false;
+                int depth = Math.Max(Look.P(10), b.Height);
+                try
+                {
+                    using (var bmp = new Bitmap(b.Width, depth))
+                    {
+                        using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(b.Left, b.Bottom, 0, 0, bmp.Size);
+                        int last = -1, gap = 0;
+                        for (int y = 0; y < depth; y++)
+                        {
+                            int hits = 0;
+                            for (int x = 0; x < b.Width; x++) if (Differs(bmp.GetPixel(x, y), back)) hits++;
+                            // a cut-off button symbol: a few odd pixels in a row, not a line or the app's content
+                            bool glyph = hits > 0 && hits < b.Width / 3;
+                            if (glyph) { last = y; gap = 0; }
+                            else if (last < 0) { if (y >= 2 || hits > 0) return false; }
+                            else if (++gap >= 4) break;
+                        }
+                        if (last < 0) return false;
+                        int add = Math.Min(last + 1 + 3 * Look.S, b.Height);
+                        Extra += add;
+                        Program.Log("The app's own caption buttons showed below the 1995 ones; covering " + add + " more pixels");
+                        return true;
+                    }
+                }
+                catch { return false; }
+            }
+            static bool Differs(Color a, Color b)
+            {
+                return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 90;
+            }
+
             public void SetBack(Color c) { if (c != back) { back = c; BackColor = c; Invalidate(); } }
 
             /// <summary>The navy bar (full mode): inside a 3-pixel grey window edge.</summary>
