@@ -157,6 +157,7 @@ namespace Retro95
             reloadThread.Start();
 
             try { Directory.CreateDirectory(Classic.DefaultFolder); } catch { }
+            ProgramsCache.Start();   // read the Programs menu ahead of time, so it opens at once
             var diag = new System.Windows.Forms.Timer { Interval = 4000 };
             diag.Tick += delegate { diag.Stop(); diag.Dispose(); LogState(); };
             diag.Start();
@@ -245,7 +246,10 @@ namespace Retro95
             if (peeking || !Native.IsWindows) return;
             peeking = true;
             Bar.Hide();
+            // an auto-hiding taskbar would only slide in when the mouse touches the bottom edge: switch that off while it shows
+            WindowsTaskbarAutoHide(false);
             ShowWindowsTaskbar();
+            foreach (var w in Native.WindowsOfClass("Shell_TrayWnd")) Native.SetWindowPos(w, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_SHOWWINDOW);
             int away = 0;
             var t = new System.Windows.Forms.Timer { Interval = 250 };
             t.Tick += delegate

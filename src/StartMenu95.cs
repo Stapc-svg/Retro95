@@ -55,6 +55,7 @@ namespace Retro95
             var shut = Big("Sh&ut Down...", "shutdown", delegate { shell.ShutDown(); });
 
             Items.AddRange(new ToolStripItem[] { programs, docs, settings, find, help, run, new ToolStripSeparator(), close, shut });
+            try { AddPinned(); } catch (Exception ex) { Program.Log(ex); }
         }
 
         /// <summary>Settings > Developer Mode: a quick switch between Retro95's Explorer and the regular one.</summary>
@@ -170,7 +171,7 @@ namespace Retro95
             acc.DropDownItems.Insert(1, sys);
             acc.DropDownItems.Insert(2, new ToolStripSeparator());
 
-            AddFolderContents(root, folders, acc);
+            AddEntries(root, ProgramsCache.Programs, acc);
             var apps = Folder("Windows Apps", "programs");
             Lazy(apps, FillStoreApps);
             root.DropDownItems.Insert(0, apps);
@@ -186,153 +187,106 @@ namespace Retro95
             return it;
         }
 
-        /// <summary>Adds the folders and shortcuts of several merged folders (the user's and everyone's Start Menu).</summary>
-        static void AddFolderContents(ToolStripMenuItem into, List<string> dirs, ToolStripMenuItem extraAccessories)
+        /// <summary>Puts the (already read) folders and programs into a menu. Folders fill in when they first open.</summary>
+        static void AddEntries(ToolStripMenuItem into, List<PEntry> list, ToolStripMenuItem extraAccessories)
         {
-            var subs = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            var files = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var d in dirs)
+            var entries = new List<PEntry>(list);
+            if (extraAccessories != null && !entries.Exists(e => e.IsFolder && e.Name.Equals("Accessories", StringComparison.OrdinalIgnoreCase)))
             {
-                try
-                {
-                    foreach (var sd in Directory.GetDirectories(d))
-                    {
-                        if ((new DirectoryInfo(sd).Attributes & FileAttributes.Hidden) != 0) continue;
-                        string n = Path.GetFileName(sd);
-                        List<string> l; if (!subs.TryGetValue(n, out l)) subs[n] = l = new List<string>();
-                        l.Add(sd);
-                    }
-                    foreach (var f in Directory.GetFiles(d))
-                    {
-                        string ext = Path.GetExtension(f).ToLowerInvariant();
-                        if (ext == ".ini" || (new FileInfo(f).Attributes & FileAttributes.Hidden) != 0) continue;
-                        string n = Path.GetFileNameWithoutExtension(f);
-                        if (!files.ContainsKey(n)) files[n] = f;
-                    }
-                }
-                catch { }
+                entries.Add(new PEntry { Name = "Accessories", Kids = new List<PEntry>() });
+                entries.Sort((x, y) => x.IsFolder != y.IsFolder ? (x.IsFolder ? -1 : 1) : string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase));
             }
-            if (extraAccessories != null && !subs.ContainsKey("Accessories")) subs["Accessories"] = new List<string>();
-            foreach (var kv in subs)
+            foreach (var e in entries)
             {
-                var paths = kv.Value;
-                bool isAcc = extraAccessories != null && kv.Key.Equals("Accessories", StringComparison.OrdinalIgnoreCase);
-                // a folder that only holds one program (AnyDesk, Android Studio...) shows that program, with its own icon
-                string only = isAcc ? null : OnlyShortcut(paths);
-                if (only != null)
+                if (e.IsFolder)
                 {
-                    string target = only;
-                    string label = kv.Key;
-                    into.DropDownItems.Add(Small(label, FileIcon(target), delegate { Shell.Launch(target, ""); }));
-                    continue;
+                    var it = Folder(e.Name, "programs");
+                    var kids = e.Kids;
+                    bool isAcc = extraAccessories != null && e.Name.Equals("Accessories", StringComparison.OrdinalIgnoreCase);
+                    it.DropDownItems.Add(new ToolStripMenuItem("(Empty)") { Enabled = false });
+                    bool done = false;
+                    it.DropDownOpening += delegate
+                    {
+                        if (done) return; done = true;
+                        it.DropDown.SuspendLayout();
+                        it.DropDownItems.Clear();
+                        if (isAcc) { foreach (var x in extraAccessories.DropDownItems.Cast<ToolStripItem>().ToList()) it.DropDownItems.Add(x); }
+                        AddEntries(it, kids, null);
+                        if (it.DropDownItems.Count == 0) it.DropDownItems.Add(new ToolStripMenuItem("(Empty)") { Enabled = false });
+                        it.DropDown.ResumeLayout();
+                    };
+                    into.DropDownItems.Add(it);
                 }
-                var it = Folder(kv.Key, "programs");
-                it.DropDownItems.Add(new ToolStripMenuItem("(Empty)") { Enabled = false });
-                bool done = false;
-                it.DropDownOpening += delegate
-                {
-                    if (done) return; done = true;
-                    it.DropDownItems.Clear();
-                    if (isAcc) { foreach (var x in extraAccessories.DropDownItems.Cast<ToolStripItem>().ToList()) it.DropDownItems.Add(x); }
-                    AddFolderContents(it, paths, null);
-                    if (it.DropDownItems.Count == 0) it.DropDownItems.Add(new ToolStripMenuItem("(Empty)") { Enabled = false });
-                };
-                into.DropDownItems.Add(it);
-            }
-            foreach (var kv in files)
-            {
-                string path = kv.Value;
-                into.DropDownItems.Add(Small(kv.Key, FileIcon(path), delegate { Shell.Launch(path, ""); }));
+                else into.DropDownItems.Add(Launcher(e.Name, e.Icon ?? Icons.Get("app", false), e.Key));
             }
         }
 
-        /// <summary>The one shortcut in these folders, if that's all they hold (no subfolders, no other files).</summary>
-        static string OnlyShortcut(List<string> dirs)
-        {
-            string found = null;
-            try
-            {
-                foreach (var d in dirs)
-                {
-                    if (Directory.GetDirectories(d).Length > 0) return null;
-                    foreach (var f in Directory.GetFiles(d))
-                    {
-                        string ext = Path.GetExtension(f).ToLowerInvariant();
-                        if (ext == ".ini" || (new FileInfo(f).Attributes & FileAttributes.Hidden) != 0) continue;
-                        if (found != null && !Path.GetFileName(found).Equals(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase)) return null;
-                        if (found == null) found = f;
-                    }
-                }
-            }
-            catch { return null; }
-            return found;
-        }
-
-        /// <summary>Store apps (Settings, Photos, the new Calculator...) have no shortcut files; Windows lists them in shell:AppsFolder.</summary>
         static void FillStoreApps(ToolStripMenuItem into)
         {
-            var list = new List<KeyValuePair<string, string>>();
-            try
-            {
-                var t = Type.GetTypeFromProgID("Shell.Application");
-                object sh = Activator.CreateInstance(t);
-                object folder = Com.Call(sh, "NameSpace", "shell:AppsFolder");
-                object items = Com.Call(folder, "Items");
-                int n = (int)Com.Get(items, "Count");
-                for (int i = 0; i < n; i++)
-                {
-                    object it = Com.Call(items, "Item", i);
-                    string name = (string)Com.Get(it, "Name"), path = (string)Com.Get(it, "Path");
-                    if (path != null && path.Contains("!")) list.Add(new KeyValuePair<string, string>(name, path));
-                }
-            }
-            catch (Exception ex) { Program.Log(ex); }
-            list.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase));
-            foreach (var kv in list)
-            {
-                string id = kv.Value;
-                into.DropDownItems.Add(Small(kv.Key, AppIcon(id), delegate { Shell.Launch("explorer.exe", "shell:AppsFolder\\" + id); }));
-            }
+            into.DropDown.SuspendLayout();
+            foreach (var e in ProgramsCache.Apps) into.DropDownItems.Add(Launcher(e.Name, e.Icon ?? Icons.Get("app", false), e.Key));
+            into.DropDown.ResumeLayout();
         }
 
-        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern int SHParseDisplayName(string name, IntPtr bindCtx, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
-        [System.Runtime.InteropServices.DllImport("shell32.dll", EntryPoint = "SHGetFileInfoW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern IntPtr SHGetFileInfoPidl(IntPtr pidl, uint attr, ref Native.SHFILEINFO info, int size, uint flags);
-        [System.Runtime.InteropServices.DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr p);
-
-        /// <summary>A Store app's own icon (Photos, Settings...), found through its entry in shell:AppsFolder.</summary>
-        static Image AppIcon(string id)
+        // ---- running programs, and pinning them to the Start menu ----
+        /// <summary>A program in a menu: click runs it, right-click offers to pin it to the top of the Start menu.</summary>
+        static ToolStripMenuItem Launcher(string name, Image img, string key)
         {
-            Image img;
-            string key = "app:" + id;
-            if (iconCache.TryGetValue(key, out img)) return img;
-            img = null;
-            if (Native.IsWindows)
-                try
-                {
-                    IntPtr pidl; uint sf;
-                    if (SHParseDisplayName("shell:AppsFolder\\" + id, IntPtr.Zero, out pidl, 0, out sf) == 0 && pidl != IntPtr.Zero)
-                    {
-                        try
-                        {
-                            var info = new Native.SHFILEINFO();
-                            // SHGFI_PIDL | SHGFI_ICON | large or small
-                            uint flags = 0x8 | 0x100 | (Look.S >= 2 ? 0u : 1u);
-                            SHGetFileInfoPidl(pidl, 0, ref info, System.Runtime.InteropServices.Marshal.SizeOf(info), flags);
-                            if (info.hIcon != IntPtr.Zero)
-                            {
-                                using (var ic = Icon.FromHandle(info.hIcon)) img = ic.ToBitmap();
-                                Native.DestroyIcon(info.hIcon);
-                            }
-                        }
-                        finally { CoTaskMemFree(pidl); }
-                    }
-                }
-                catch { }
-            if (img == null) img = Icons.Get("app", false);
-            iconCache[key] = img;
-            return img;
+            var it = Small(name, img, null);
+            bool right = false;
+            it.MouseDown += (s2, e) => { right = e.Button == MouseButtons.Right; };
+            it.Click += delegate { if (right) { right = false; return; } Pins.Run(key); };
+            it.MouseUp += (s2, e) => { if (e.Button == MouseButtons.Right) PinMenu(it, name, key); };
+            return it;
+        }
+
+        static void PinMenu(ToolStripItem item, string name, string key)
+        {
+            var m = Taskbar.NewMenu();
+            bool pinned = Pins.Has(key);
+            m.Items.Add(new ToolStripMenuItem("&Open", null, delegate { CloseAll(item); Pins.Run(key); }) { Font = Look.Bold });
+            m.Items.Add(new ToolStripMenuItem(pinned ? "Unpin from &Start menu" : "Pin to &Start menu", null, delegate
+            {
+                if (pinned) Pins.Remove(key); else Pins.Add(name, key);
+                CloseAll(item);
+            }));
+            if (key.StartsWith("file:"))
+            {
+                string path = key.Substring(5);
+                m.Items.Add(new ToolStripMenuItem("Open File &Location", null, delegate { CloseAll(item); Shell.OpenExplorer(Path.GetDirectoryName(path), false); }));
+            }
+            // keep the Start menu open underneath: the little menu belongs to the item that was right-clicked
+            m.OwnerItem = item;
+            m.Show(Cursor.Position);
+        }
+
+        static void CloseAll(ToolStripItem item)
+        {
+            ToolStrip top = item.Owner;
+            while (top is ToolStripDropDown && ((ToolStripDropDown)top).OwnerItem != null) top = ((ToolStripDropDown)top).OwnerItem.Owner;
+            var dd = top as ToolStripDropDown;
+            if (dd != null) dd.Close();
+        }
+
+        /// <summary>The pinned programs at the top of the Start menu, with big icons like the rest of it.</summary>
+        void AddPinned()
+        {
+            var pins = Pins.All();
+            if (pins.Count == 0) return;
+            int at = 0;
+            foreach (var kv in pins)
+            {
+                string name = kv.Key, key = kv.Value;
+                Image img;
+                if (!iconCache.TryGetValue("pin:" + key, out img)) { img = ProgramsCache.LargeIcon(key) ?? Icons.Get("app", true); iconCache["pin:" + key] = img; }
+                var it = new ToolStripMenuItem(name, img) { ImageScaling = ToolStripItemImageScaling.None, Padding = new Padding(0, Look.P(3), 0, Look.P(3)) };
+                bool right = false;
+                it.MouseDown += (s2, e) => { right = e.Button == MouseButtons.Right; };
+                it.Click += delegate { if (right) { right = false; return; } Pins.Run(key); };
+                it.MouseUp += (s2, e) => { if (e.Button == MouseButtons.Right) PinMenu(it, name, key); };
+                Items.Insert(at++, it);
+            }
+            Items.Insert(at, new ToolStripSeparator());
         }
 
         // ---- Documents ----
@@ -413,62 +367,76 @@ namespace Retro95
         }
     }
 
-    /// <summary>A menu that, when it's too long for the screen, shows a 1995 scroll bar down its right side
-    /// and scrolls with the mouse wheel. The scrolling itself is the menu's own (the little arrows at its ends).</summary>
+    /// <summary>A menu that, when it's too long for the screen, shows only as many items as fit, with a 1995
+    /// scroll bar down its right side (arrows, a thumb to drag, page clicks) and mouse-wheel scrolling.</summary>
     internal class ScrollMenu : ToolStripDropDownMenu
     {
-        static readonly System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-        static readonly System.Reflection.MethodInfo scrollMethod = typeof(ToolStripDropDownMenu).GetMethod("ScrollInternal", Any, null, new[] { typeof(bool) }, null);
-        static readonly System.Reflection.FieldInfo firstField = typeof(ToolStripDropDownMenu).GetField("indexOfFirstDisplayedItem", Any);
-        static readonly System.Reflection.PropertyInfo needsProp = typeof(ToolStripDropDownMenu).GetProperty("RequiresScrollButtons", Any);
-
+        static readonly List<ScrollMenu> open = new List<ScrollMenu>();
         bool bar;
+        int first, fits = int.MaxValue;
         int dragOffset = -1;
-        readonly Timer repeat = new Timer { Interval = 60 };
+        readonly Timer repeat = new Timer { Interval = 70 };
         int repeatDir;
+        int BarW { get { return Look.P(16); } }
 
         public ScrollMenu()
         {
-            repeat.Tick += delegate { if (repeatDir != 0) Step(repeatDir < 0); };
+            repeat.Tick += delegate { if (repeatDir != 0) Scroll(repeatDir); };
         }
 
-        bool Works { get { return scrollMethod != null && firstField != null && needsProp != null; } }
-        bool Needed { get { try { return Works && (bool)needsProp.GetValue(this, null); } catch { return false; } } }
-        int First { get { try { return Math.Max(0, (int)firstField.GetValue(this)); } catch { return 0; } } }
-        int Total { get { int n = 0; foreach (ToolStripItem i in Items) if (i.Available) n++; return Math.Max(1, n); } }
-        int Shown { get { int n = 0; foreach (ToolStripItem i in DisplayedItems) if (i.Available && i.Visible) n++; return Math.Max(1, n); } }
-
-        bool Step(bool up)
+        protected override void OnOpening(System.ComponentModel.CancelEventArgs e)
         {
-            if (!Works) return false;
-            int before = First;
-            try { scrollMethod.Invoke(this, new object[] { up }); } catch { return false; }
-            Invalidate();
-            return First != before;
-        }
-
-        protected override void OnOpened(EventArgs e)
-        {
-            base.OnOpened(e);
-            if (!open.Contains(this)) open.Add(this);
-            bool need = Needed;
+            base.OnOpening(e);
+            first = 0;
+            foreach (ToolStripItem it in Items) it.Available = true;
+            // how many items fit between the top and bottom of the screen
+            var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            int room = wa.Height - Padding.Vertical - Look.P(10);
+            int used = 0, n = 0;
+            foreach (ToolStripItem it in Items)
+            {
+                int h = it.GetPreferredSize(Size.Empty).Height + it.Margin.Vertical;
+                if (used + h > room) break;
+                used += h; n++;
+            }
+            bool need = n < Items.Count;
+            fits = need ? Math.Max(3, n) : int.MaxValue;
             if (need != bar)
             {
                 bar = need;
                 var p = Padding;
-                Padding = new Padding(p.Left, p.Top, need ? p.Right + Look.P(17) : Math.Max(0, p.Right - Look.P(17)), p.Bottom);
-                Invalidate();
+                Padding = new Padding(p.Left, p.Top, need ? p.Right + BarW + Look.P(2) : Math.Max(0, p.Right - BarW - Look.P(2)), p.Bottom);
             }
+            if (bar) Apply();
         }
 
-        static readonly List<ScrollMenu> open = new List<ScrollMenu>();
-        protected override void OnClosed(ToolStripDropDownClosedEventArgs e) { open.Remove(this); base.OnClosed(e); }
+        protected override void OnOpened(EventArgs e) { base.OnOpened(e); if (!open.Contains(this)) open.Add(this); }
+        protected override void OnClosed(ToolStripDropDownClosedEventArgs e) { open.Remove(this); repeat.Stop(); repeatDir = 0; dragOffset = -1; base.OnClosed(e); }
+
+        int MaxFirst { get { return Math.Max(0, Items.Count - fits); } }
+
+        void Apply()
+        {
+            SuspendLayout();
+            for (int i = 0; i < Items.Count; i++) Items[i].Available = i >= first && i < first + fits;
+            ResumeLayout(true);
+            Invalidate();
+        }
+
+        bool Scroll(int by)
+        {
+            int was = first;
+            first = Math.Max(0, Math.Min(MaxFirst, first + by));
+            if (first == was) return false;
+            Apply();
+            return true;
+        }
 
         /// <summary>Wheel turns that reached another menu (the one with the focus) go to the open long menu under the mouse.</summary>
         public static bool WheelAt(Point screen, int delta)
         {
             foreach (var m in open.ToArray())
-                if (m.Visible && m.Bounds.Contains(screen)) { m.Wheel(delta); return true; }
+                if (m.Visible && m.bar && m.Bounds.Contains(screen)) { m.Wheel(delta); return true; }
             return false;
         }
 
@@ -481,32 +449,30 @@ namespace Retro95
 
         void Wheel(int delta)
         {
-            if (!Needed) return;
-            var e = new MouseEventArgs(MouseButtons.None, 0, 0, 0, delta);
-            int lines = Math.Max(1, SystemInformation.MouseWheelScrollLines) * Math.Abs(e.Delta) / 120;
-            for (int i = 0; i < Math.Max(1, lines); i++) Step(e.Delta > 0);
+            if (!bar || delta == 0) return;
+            int lines = Math.Max(1, SystemInformation.MouseWheelScrollLines * Math.Abs(delta) / 120);
+            Scroll(delta > 0 ? -lines : lines);
         }
 
         Rectangle Track
         {
             get
             {
-                int w = Look.P(16), f = Look.P(3);
-                return new Rectangle(Width - f - w, f + Look.P(12), w, Math.Max(w * 3, Height - 2 * f - Look.P(24)));
+                int f = Look.P(3);
+                return new Rectangle(Width - f - BarW, f, BarW, Math.Max(BarW * 3, Height - 2 * f));
             }
         }
-        Rectangle UpArrow { get { var t = Track; return new Rectangle(t.X, t.Y, t.Width, Look.P(16)); } }
-        Rectangle DownArrow { get { var t = Track; return new Rectangle(t.X, t.Bottom - Look.P(16), t.Width, Look.P(16)); } }
+        Rectangle UpArrow { get { var t = Track; return new Rectangle(t.X, t.Y, t.Width, BarW); } }
+        Rectangle DownArrow { get { var t = Track; return new Rectangle(t.X, t.Bottom - BarW, t.Width, BarW); } }
         Rectangle Thumb
         {
             get
             {
                 var t = Track;
-                int top = t.Y + Look.P(16), room = t.Height - Look.P(32);
-                int total = Total, shown = Math.Min(Shown, total);
-                int h = Math.Max(Look.P(10), room * shown / total);
-                int maxFirst = Math.Max(1, total - shown);
-                int y = top + (int)((long)(room - h) * Math.Min(First, maxFirst) / maxFirst);
+                int top = t.Y + BarW, room = t.Height - 2 * BarW;
+                int total = Math.Max(1, Items.Count), shown = Math.Min(fits, total);
+                int h = Math.Max(Look.P(8), room * shown / total);
+                int y = top + (MaxFirst == 0 ? 0 : (int)((long)(room - h) * first / MaxFirst));
                 return new Rectangle(t.X, y, t.Width, h);
             }
         }
@@ -518,12 +484,15 @@ namespace Retro95
             var g = e.Graphics;
             var t = Track;
             using (var d = Look.Dither(Look.White, Look.Face)) g.FillRectangle(d, t);
-            foreach (var r in new[] { UpArrow, DownArrow })
+            for (int k = 0; k < 2; k++)
             {
+                var r = k == 0 ? UpArrow : DownArrow;
+                bool down = k == 0 ? repeatDir < 0 : repeatDir > 0;
+                bool can = k == 0 ? first > 0 : first < MaxFirst;
                 using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
-                bool down = repeatDir != 0 && (r == UpArrow ? repeatDir < 0 : repeatDir > 0);
                 if (down) Look.Pressed(g, r); else Look.Raised(g, r);
-                Look.Arrow(g, Color.Black, r.X + r.Width / 2 + (down ? Look.S : 0), r.Y + r.Height / 2 + (down ? Look.S : 0), 3, r == UpArrow ? 'u' : 'd');
+                int o = down ? Look.S : 0;
+                Look.Arrow(g, can ? Color.Black : Look.Shadow, r.X + r.Width / 2 + o, r.Y + r.Height / 2 + o, 4, k == 0 ? 'u' : 'd');
             }
             var th = Thumb;
             using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, th);
@@ -536,18 +505,14 @@ namespace Retro95
         {
             if (!OnBar(e.Location)) { base.OnMouseDown(e); return; }
             if (e.Button != MouseButtons.Left) return;
-            if (UpArrow.Contains(e.Location)) { repeatDir = -1; Step(true); repeat.Start(); }
-            else if (DownArrow.Contains(e.Location)) { repeatDir = 1; Step(false); repeat.Start(); }
+            Capture = true;
+            if (UpArrow.Contains(e.Location)) { repeatDir = -1; Scroll(-1); repeat.Start(); }
+            else if (DownArrow.Contains(e.Location)) { repeatDir = 1; Scroll(1); repeat.Start(); }
             else
             {
                 var th = Thumb;
                 if (th.Contains(e.Location)) dragOffset = e.Y - th.Y;
-                else
-                {
-                    // a page at a time, towards the click
-                    bool up = e.Y < th.Y;
-                    for (int i = 0; i < Math.Max(1, Shown - 1); i++) if (!Step(up)) break;
-                }
+                else Scroll(e.Y < th.Y ? -(fits - 1) : fits - 1);   // a page at a time
             }
             Invalidate();
         }
@@ -557,21 +522,19 @@ namespace Retro95
             if (dragOffset >= 0)
             {
                 var t = Track;
-                int top = t.Y + Look.P(16), room = t.Height - Look.P(32) - Thumb.Height;
-                int total = Total, shown = Math.Min(Shown, total);
-                int want = room <= 0 ? 0 : (int)Math.Round((double)(e.Y - dragOffset - top) / room * (total - shown));
-                want = Math.Max(0, Math.Min(total - shown, want));
-                for (int i = 0; i < total && First != want; i++) if (!Step(want < First)) break;
+                int top = t.Y + BarW, room = t.Height - 2 * BarW - Thumb.Height;
+                int want = room <= 0 ? 0 : (int)Math.Round((double)(e.Y - dragOffset - top) / room * MaxFirst);
+                Scroll(Math.Max(0, Math.Min(MaxFirst, want)) - first);
                 return;
             }
-            if (OnBar(e.Location)) return;
+            if (OnBar(e.Location) || repeatDir != 0) return;
             base.OnMouseMove(e);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             bool wasBar = dragOffset >= 0 || repeatDir != 0 || OnBar(e.Location);
-            dragOffset = -1; repeatDir = 0; repeat.Stop();
+            dragOffset = -1; repeatDir = 0; repeat.Stop(); Capture = false;
             if (wasBar) { Invalidate(); return; }
             base.OnMouseUp(e);
         }

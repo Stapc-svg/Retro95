@@ -269,6 +269,15 @@ namespace Retro95
                 }
             }
             if (dir) m.Items.Add(new ToolStripMenuItem("&Find...", null, delegate { Shell.RunApp("find", first); }));
+            if (!dir && paths.Count == 1)
+            {
+                string key = "file:" + first;
+                bool pinned = Pins.Has(key);
+                m.Items.Add(new ToolStripMenuItem(pinned ? "Unpin from Start Men&u" : "Pin to Start Men&u", null, delegate
+                {
+                    if (pinned) Pins.Remove(key); else Pins.Add(DisplayName(first), key);
+                }));
+            }
             m.Items.Add(new ToolStripSeparator());
             var send = new ToolStripMenuItem("Se&nd To");
             send.DropDown.Renderer = Look.Renderer;
