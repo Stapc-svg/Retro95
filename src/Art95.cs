@@ -68,34 +68,72 @@ namespace Retro95
             return c;
         }
 
-        /// <summary>The 1995 mouse: a grey body, two buttons, the main one shown dark.</summary>
+        /// <summary>The 1995 mouse, in 3D: a rounded grey body lit from the top left (white edge on the left,
+        /// grey shading on the right), two buttons with a groove between them, the main one dark, and the cord.
+        /// Drawn in 1995 pixels and blown up, so it stays sharp at any screen scale.</summary>
         public static void Mouse(Graphics g, Rectangle r, bool leftHanded)
         {
             int s = Look.S;
-            using (var path = new GraphicsPath())
+            int W = Math.Max(16, r.Width / s), H = Math.Max(24, r.Height / s), cord = 8;
+            using (var bmp = MouseBitmap(W, H, cord, leftHanded))
             {
-                path.AddArc(r.X, r.Y, r.Width - s, r.Width - s, 180, 180);
-                path.AddLine(r.Right - s, r.Y + r.Width / 2, r.Right - s, r.Bottom - r.Width / 3);
-                path.AddArc(r.X, r.Bottom - r.Width * 2 / 3 - s, r.Width - s, r.Width * 2 / 3, 0, 180);
-                path.CloseFigure();
-                using (var b = new SolidBrush(Color.FromArgb(224, 224, 224))) g.FillPath(b, path);
-                using (var p = new Pen(Color.Black, s)) g.DrawPath(p, path);
+                var im = g.InterpolationMode; var po = g.PixelOffsetMode;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(bmp, new Rectangle(r.X, r.Y - cord * s, W * s, (H + cord) * s));
+                g.InterpolationMode = im; g.PixelOffsetMode = po;
             }
-            int bh = r.Height * 2 / 5, mid = r.X + r.Width / 2;
-            var lb = new Rectangle(r.X + 3 * s, r.Y + r.Width / 6, mid - r.X - 4 * s, bh - r.Width / 6);
-            var rb = new Rectangle(mid + s, r.Y + r.Width / 6, mid - r.X - 4 * s, bh - r.Width / 6);
-            using (var dark = new SolidBrush(Color.FromArgb(0, 0, 128)))
-            using (var light = new SolidBrush(Color.White))
+        }
+
+        internal static Bitmap MouseBitmap(int W, int H, int cord, bool leftHanded)
+        {
+            var bmp = new Bitmap(W, H + cord);
+            float half = W / 2f, topR = W * 0.55f, botR = W * 0.42f;
+            Func<int, float> width = y =>
             {
-                g.FillRectangle(leftHanded ? light : dark, lb);
-                g.FillRectangle(leftHanded ? dark : light, rb);
-            }
-            using (var p = new Pen(Color.Black, s))
+                float yy = y + 0.5f, w = half;
+                if (yy < topR) { float d = (topR - yy) / topR; w = half * (float)Math.Sqrt(Math.Max(0, 1 - d * d)); }
+                else if (yy > H - botR) { float d = (yy - (H - botR)) / botR; w = half * (float)Math.Sqrt(Math.Max(0, 1 - d * d)); }
+                return w * (0.9f + 0.1f * y / H);       // a little wider at the back, like a real mouse
+            };
+            Func<int, int, bool> inside = (x, y) => y >= 0 && y < H && x >= 0 && x < W && Math.Abs(x + 0.5f - half) < width(y);
+            int line = (int)(H * 0.42f), mid = W / 2;
+            Color white = Color.White, light = Color.FromArgb(223, 223, 223), face = Color.FromArgb(192, 192, 192), shadow = Color.FromArgb(128, 128, 128),
+                  black = Color.Black, navy = Color.FromArgb(0, 0, 128), blue = Color.FromArgb(0, 0, 255), deep = Color.FromArgb(0, 0, 80);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    if (!inside(x, y)) continue;
+                    Color c;
+                    if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) c = black;
+                    else
+                    {
+                        // light from the top left: how far across the body, and how close to the top or bottom
+                        float nx = (x + 0.5f - half) / Math.Max(1f, width(y));
+                        float l = -0.85f * nx;
+                        if (y < topR) l += 0.7f * (topR - y) / topR;
+                        if (y > H - botR) l -= 0.8f * (y - (H - botR)) / botR;
+                        bool rimLight = !inside(x - 2, y) || !inside(x, y - 2);
+                        bool rimDark = !inside(x + 2, y) || !inside(x, y + 2);
+                        int level = rimLight && nx < 0.3f ? 3 : rimDark && nx > -0.3f ? 0 : l > 0.5f ? 3 : l > 0.1f ? 2 : l > -0.5f ? 1 : 0;
+                        bool button = y < line;
+                        bool main = button && (leftHanded ? x >= mid : x < mid);
+                        if (main) c = level == 3 ? blue : level >= 1 ? navy : deep;
+                        else c = level == 3 ? white : level == 2 ? light : level == 1 ? face : shadow;
+                        // the grooves: down between the buttons, and across under them
+                        if (button && x == mid - 1) c = shadow;
+                        if (button && x == mid) c = white;
+                        if (y == line) c = shadow;
+                        if (y == line + 1 && c != black) c = white;
+                    }
+                    bmp.SetPixel(x, y + cord, c);
+                }
+            // the cord, curling up from the front
+            for (int i = 0; i <= cord; i++)
             {
-                g.DrawRectangle(p, lb); g.DrawRectangle(p, rb);
-                g.DrawLine(p, r.X + s, r.Y + bh, r.Right - 2 * s, r.Y + bh);
-                g.DrawLine(p, mid, r.Y - 6 * s, mid, r.Y + s);   // the cord
+                int x = mid + (int)Math.Round(1.6 * Math.Sin(i * 0.75));
+                if (x >= 0 && x < W) bmp.SetPixel(x, cord - i, black);
             }
+            return bmp;
         }
 
         /// <summary>The double-click test: a box, and a jack-in-the-box that pops out on a double-click.</summary>

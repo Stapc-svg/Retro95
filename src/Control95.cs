@@ -306,6 +306,7 @@ namespace Retro95
         }
         public static void Set(int percent)
         {
+            BrightnessWatch.LastOwnChange = DateTime.Now;
             try
             {
                 using (var s = new System.Management.ManagementObjectSearcher("root\\WMI", "SELECT * FROM WmiMonitorBrightnessMethods"))

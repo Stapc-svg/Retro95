@@ -359,7 +359,7 @@ namespace Retro95
         // ---- Taskbar Properties ----
         public static Window95 TaskbarProperties(Shell shell)
         {
-            var f = Make("Taskbar Properties", 400, 552);
+            var f = Make("Taskbar Properties", 400, 572);
             var inner = f.Inner;
             var tabs = new TabControl { Font = Look.UI, Location = new Point(inner.X + Look.P(6), inner.Y + Look.P(6)), Size = new Size(inner.Width - Look.P(12), inner.Height - Look.P(44)) };
             var page = new TabPage("Taskbar Options") { BackColor = Look.Face };
@@ -393,6 +393,7 @@ namespace Retro95
             add("ClassicScreenshot", "Print Screen and Windows+Shift+S open the 1995 S&creenshot", true, Native.IsWindows);
             add("ClassicAltTab", "Alt+Tab shows the 1995 &window switcher", true, Native.IsWindows);
             add("ClassicVolumeBar", "The volume keys show the 1995 &volume bar", true, Native.IsWindows);
+            add("ClassicBrightnessBar", "Brightness keys show the 1995 brightness ba&r", true, Native.IsWindows);
             add("GroupButtons", "Stack a program's windows into one taskbar &button", true, true);
             add("ClassicSystemApps", "Open Windows' Notepad, Paint, Task Manager... as the 1995 &ones", true, Native.IsWindows);
             add("DeveloperMode", "De&veloper mode: open folders in the regular Windows Explorer", false, Native.IsWindows);

@@ -267,6 +267,7 @@ namespace Retro95
                 var lr = LabelRect(g, it, out text);
                 var flags = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
                 if (it.Selected) using (var b = new SolidBrush(Look.Navy)) g.FillRectangle(b, lr);
+                else if (Skin.Modern) { var sh = lr; sh.Offset(Look.S, Look.S); Text95.Draw(g, text, Look.UI, Color.Black, sh, flags); }   // the later looks: a shadow, no box
                 else if (wallpaper != null && !Prefs.Get("Wallpaper", "").StartsWith("pattern:")) using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, lr);
                 Text95.Draw(g, text, Look.UI, Color.White, lr, flags);
                 if (i == focusIndex && ContainsFocus) Look.Focus(g, lr);

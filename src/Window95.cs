@@ -10,6 +10,9 @@ namespace Retro95
     {
         public bool Resizable = true, HasMinimize = true, HasMaximize = true, HasHelp = false;
         string iconName = "app";
+        /// <summary>The program this window stacks with on the taskbar, when it isn't the process's own
+        /// (a window the shell opens itself, like Screenshot).</summary>
+        protected string Group;
         bool active;
         int down = -1;      // caption button held down: 0 minimize, 1 maximize, 2 close, 3 help
         bool downInside;
@@ -84,7 +87,7 @@ namespace Retro95
             Native.SquareCorners(Handle);
             UpdateMaxBounds();
             // which Retro95 program this window belongs to, so the taskbar can stack its windows together
-            TaskGroups.Mark(Handle, Program.AppName ?? GetType().Name);
+            TaskGroups.Mark(Handle, Group ?? Program.AppName ?? GetType().Name);
         }
         protected override void OnLocationChanged(EventArgs e) { base.OnLocationChanged(e); if (WindowState == FormWindowState.Normal) UpdateMaxBounds(); }
 
@@ -169,8 +172,15 @@ namespace Retro95
         /// <summary>The same, drawn at a given pixel scale (the buttons on other apps follow the size of their title bar).</summary>
         public static void PaintCaptionButton(Graphics g, Rectangle r, int which, bool pressed, bool maximized, bool enabled, int s)
         {
-            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
             if (!enabled) pressed = false;
+            if (Skin.Modern)
+            {
+                // the later looks: a rounded glossy button (close in red) with a light glyph
+                Skin.CaptionButton(g, r, which, pressed, enabled, s);
+                Glyph(g, r, which, pressed, maximized, Skin.Glyph(which), 0, s);
+                return;
+            }
+            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
             if (pressed) Look.Pressed(g, r, s); else Look.Raised(g, r, s);
             if (enabled) Glyph(g, r, which, pressed, maximized, Color.Black, 0, s);
             else { Glyph(g, r, which, false, maximized, Color.White, s, s); Glyph(g, r, which, false, maximized, Look.Shadow, 0, s); }

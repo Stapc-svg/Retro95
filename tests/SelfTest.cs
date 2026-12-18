@@ -257,6 +257,43 @@ namespace Retro95
             Check(true, "volume bar opens");
             if (!Native.IsWindows) Check(Sounds.WindowsSound("ding") == null, "no Windows sounds off Windows");
 
+            // the 3D mouse picture: the main button is dark, on the correct side
+            using (var m = Art.MouseBitmap(40, 70, 8, false))
+            {
+                bool leftDark = false, rightDark = false;
+                for (int y = 8; y < 30; y++) { var pl = m.GetPixel(12, y); var pr = m.GetPixel(27, y); if (pl.R == 0 && pl.G == 0 && pl.B > 0) leftDark = true; if (pr.R == 0 && pr.G == 0 && pr.B > 0) rightDark = true; }
+                Check(leftDark && !rightDark, "3D mouse: right-handed shows the left button dark");
+            }
+
+            // notifications: kept, counted, cleared, and read back with tabs and new lines intact
+            Notices.Clear();
+            Notices.Add(null, "Title\twith tab", "Line one\nLine two", 2);
+            Notices.Add(null, "", "No title", 1);
+            Check(Notices.All.Count == 2 && Notices.Unseen == 2 && Notices.All[0].Title == "Message", "notifications: newest first, untitled gets a title");
+            var nf = typeof(Notices).GetField("all", BindingFlags.NonPublic | BindingFlags.Static);
+            nf.SetValue(null, null);     // forget, so the next read comes from the file
+            Check(Notices.All.Count == 2 && Notices.All[1].Text == "Line one\nLine two" && Notices.All[1].Title == "Title\twith tab" && Notices.All[1].Kind == 2, "notifications: saved and read back");
+            Notices.Seen();
+            Check(Notices.Unseen == 0, "notifications: opening the list marks them seen");
+            Notices.Clear();
+            Check(Notices.All.Count == 0, "notifications: Clear All");
+            VolumeBar.ShowBrightness(55);
+            Check(true, "brightness bar opens");
+
+            // the XP- and 7-style themes switch the whole look, and the standard theme switches it back
+            string oldTheme = Prefs.Get("Theme", "standard"), oldScheme2 = Prefs.Get("Scheme", ""), oldSkin = Prefs.Get("Skin", "95"), oldWall = Prefs.Get("Wallpaper", "");
+            var keep = new Themes.Parts { Wallpaper = false, Sounds = false, Pointers = false };
+            Themes.Apply(Themes.Find("xp"), keep);
+            Check(Skin.XP && Look.Face.ToArgb() == Color.FromArgb(236, 233, 216).ToArgb(), "theme: XP style");
+            using (var bmp = new Bitmap(60, 20)) using (var g = Graphics.FromImage(bmp)) { Look.FillTitle(g, new Rectangle(0, 0, 60, 20), true); Check(bmp.GetPixel(30, 10).B > 150, "theme: XP-style title bar is blue"); }
+            Themes.Apply(Themes.Find("seven"), keep);
+            Check(Skin.Seven && Look.TitleText(true).ToArgb() == Color.Black.ToArgb(), "theme: 7 style");
+            using (var hill = Themes.Wallpaper(Themes.Find("xp"), 64, 40)) Check(hill != null && hill.GetPixel(32, 38).G > hill.GetPixel(32, 38).B, "theme: XP-style wallpaper has its green hill");
+            Themes.Apply(Themes.Find("standard"), keep);
+            Check(!Skin.Modern, "theme: back to 1995");
+            Prefs.Set("Theme", oldTheme); Prefs.Set("Scheme", oldScheme2); Prefs.Set("Skin", oldSkin); Prefs.Set("Wallpaper", oldWall);
+            Look.LoadScheme();
+
             // pixel pointers: a real .cur file with 5 sizes and the hot spot where it belongs
             foreach (var n in PixelCursors.Names)
             {

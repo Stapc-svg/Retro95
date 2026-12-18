@@ -643,6 +643,7 @@ namespace Retro95
             }
             catch (Exception ex) { Program.Log(ex); }
             OutlineDrag.Set(Native.IsWindows && OutlineDrag.Wanted);
+            BrightnessWatch.Set(Native.IsWindows && VolumeBar.BrightnessWanted, invoker);
             string cursorState = PixelCursors.On ? "on " + ColorTranslator.ToHtml(PixelCursors.Fill) : "off";
             if (cursorState != appliedCursors)
             {

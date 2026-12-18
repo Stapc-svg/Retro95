@@ -12,6 +12,18 @@ namespace Retro95
         static VolumeBar shown;
         readonly Timer hide = new Timer { Interval = 1600 };
         float volume; bool muted;
+        bool brightness;     // showing the screen brightness instead of the volume
+
+        /// <summary>On (the default): changing the screen brightness (the laptop's keys) shows the 1995 bar.</summary>
+        public static bool BrightnessWanted { get { return Prefs.Get("ClassicBrightnessBar", true); } }
+
+        /// <summary>The screen brightness changed to this (0-100).</summary>
+        public static void ShowBrightness(int percent)
+        {
+            Show(Math.Max(0, Math.Min(100, percent)) / 100f, false);
+            shown.brightness = true;
+            shown.Invalidate();
+        }
 
         /// <summary>On (the default): Retro95 handles the volume keys and shows this bar.</summary>
         public static bool Wanted { get { return Prefs.Get("ClassicVolumeBar", true); } }
@@ -39,7 +51,7 @@ namespace Retro95
         public static void Show(float v, bool m)
         {
             if (shown == null || shown.IsDisposed) shown = new VolumeBar();
-            shown.volume = v; shown.muted = m;
+            shown.volume = v; shown.muted = m; shown.brightness = false;
             shown.Place();
             shown.Invalidate();
             if (!shown.Visible) shown.Show();
@@ -87,7 +99,8 @@ namespace Retro95
             var state = g.Save();
             g.TranslateTransform(Look.P(8), (Height - Look.P(32)) / 2);
             g.ScaleTransform(2, 2);
-            TrayArt.Speaker(g, new Rectangle(0, 0, Look.P(16), Look.P(16)), volume, muted, true);
+            if (brightness) TrayArt.Sun(g, new Rectangle(0, 0, Look.P(16), Look.P(16)));
+            else TrayArt.Speaker(g, new Rectangle(0, 0, Look.P(16), Look.P(16)), volume, muted, true);
             g.Restore(state);
             // the 1995 progress bar: a sunken white trough with navy blocks
             var trough = new Rectangle(Look.P(48), (Height - Look.P(18)) / 2, Width - Look.P(48 + 46), Look.P(18));
@@ -106,6 +119,50 @@ namespace Retro95
         }
 
         protected override void Dispose(bool disposing) { if (disposing) hide.Dispose(); base.Dispose(disposing); }
+    }
+}
+
+namespace Retro95
+{
+    /// <summary>Watches the screen brightness (Windows tells WMI when the laptop's keys change it) and shows the
+    /// 1995 bar each time. Changes Retro95 makes itself (the Control Center slider) don't show it.</summary>
+    internal static class BrightnessWatch
+    {
+        static System.Management.ManagementEventWatcher watcher;
+        static Control invoker;
+        public static DateTime LastOwnChange = DateTime.MinValue;
+
+        public static void Set(bool on, Control ui)
+        {
+            invoker = ui;
+            if (on && watcher == null)
+            {
+                try
+                {
+                    var w = new System.Management.ManagementEventWatcher(new System.Management.ManagementScope("root\\WMI"),
+                        new System.Management.EventQuery("SELECT * FROM WmiMonitorBrightnessEvent"));
+                    w.EventArrived += (s, e) =>
+                    {
+                        try
+                        {
+                            int b = Convert.ToInt32(e.NewEvent["Brightness"]);
+                            if ((DateTime.Now - LastOwnChange).TotalSeconds < 2) return;
+                            var c = invoker;
+                            if (c != null && !c.IsDisposed && c.IsHandleCreated) c.BeginInvoke((MethodInvoker)delegate { VolumeBar.ShowBrightness(b); });
+                        }
+                        catch (Exception ex) { Program.Log(ex); }
+                    };
+                    w.Start();
+                    watcher = w;
+                }
+                catch (Exception ex) { Program.Log(ex); }     // no brightness control (most desktop monitors)
+            }
+            else if (!on && watcher != null)
+            {
+                try { watcher.Stop(); watcher.Dispose(); } catch { }
+                watcher = null;
+            }
+        }
     }
 }
 

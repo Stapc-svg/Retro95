@@ -83,6 +83,21 @@ namespace Retro95
                     after = delegate { sh3.Bar.FakeTasks("Windows 95 shell for Windows 11 - Claude|claude", "Screenshot 2026-12-18 at 10.02 - Screenshot|Retro95:snapshot", "Screenshot 2026-12-18 at 10.05 - Screenshot|Retro95:snapshot", "Untitled - Notepad|Retro95:notepad"); };
                     fullScreen = true;
                     break;
+                case "notices":
+                    Prefs.Set("Welcomed", true); Prefs.Set("TourShown", true); Prefs.Set("Sound", false); Prefs.Set("WinKey", false);
+                    var sh4 = new Shell();
+                    main = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
+                    after = delegate
+                    {
+                        Notices.Clear();
+                        Notices.Add(null, "Backup finished", "All 1,204 files in Documents were copied to drive E:.", 1);
+                        Notices.Add(null, "Low battery", "Your battery is running low (9% remaining). Plug in your PC.", 2);
+                        Notices.Add(null, "New message", "Dana: Are we still meeting at 3?", 1);
+                        sh4.Bar.Invalidate();
+                        if (Environment.GetEnvironmentVariable("RETRO95_OPEN") != null) NotificationsPopup.Toggle(sh4.Bar, sh4.Bar.PartOnScreen("clock"));
+                    };
+                    fullScreen = true;
+                    break;
                 case "logon":
                     var back = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Prefs.DesktopColor };
                     main = back; fullScreen = true;
@@ -132,7 +147,7 @@ namespace Retro95
                 case "volbar":
                     var host3 = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
                     main = host3;
-                    after = delegate { VolumeBar.Keep = true; VolumeBar.Show(0.63f, false); };
+                    after = delegate { VolumeBar.Keep = true; if (Environment.GetEnvironmentVariable("RETRO95_OPEN") != null) VolumeBar.ShowBrightness(40); else VolumeBar.Show(0.63f, false); };
                     fullScreen = true;
                     break;
                 case "volpopup":
@@ -142,6 +157,22 @@ namespace Retro95
                     fullScreen = true;
                     break;
                 default:
+                    if (what.StartsWith("skin:"))
+                    {
+                        // a Desktop Theme's whole look: the shell, a window over it, a few taskbar buttons
+                        Prefs.Set("Welcomed", true); Prefs.Set("TourShown", true); Prefs.Set("Sound", false); Prefs.Set("WinKey", false);
+                        Themes.Apply(Themes.Find(what.Substring(5)), new Themes.Parts { Pointers = false, Sounds = false });
+                        var sh5 = new Shell();
+                        main = new Notepad("");
+                        after = delegate
+                        {
+                            ((Control)main.Controls[0]).Text = "Dear diary,\r\n\r\nToday the desktop changed its look.\r\n";
+                            main.Location = new Point(Look.P(120), Look.P(70));
+                            sh5.Bar.FakeTasks("Untitled - Notepad|Retro95:notepad", "My Computer|Retro95:explorer", "Screenshot 1 - Screenshot|Retro95:snapshot", "Screenshot 2 - Screenshot|Retro95:snapshot");
+                        };
+                        fullScreen = true;
+                        break;
+                    }
                     if (what.StartsWith("sheet:")) { main = Settings95.Make(what.Substring(6)); break; }
                     if (what.StartsWith("taskbar:"))
                     {

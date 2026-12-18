@@ -98,6 +98,9 @@ namespace Retro95
             Text = "Retro95 Taskbar";
             PlaceOnScreen();
             timer.Tick += delegate { Refresh2(); };
+            Action changed = delegate { if (!IsDisposed && IsHandleCreated) BeginInvoke((MethodInvoker)delegate { Layout2(); Invalidate(); }); };
+            Notices.Changed += changed;
+            Disposed += delegate { Notices.Changed -= changed; };
         }
 
         protected override CreateParams CreateParams
@@ -324,7 +327,9 @@ namespace Retro95
         {
             int h = Height;
             startRect = new Rectangle(Look.P(2), Look.P(4), Look.P(54), Math.Min(h, BarHeight) > Look.P(28) ? Look.P(22) : h - Look.P(6));
-            int clockW = Text95.Measure(clockText, Look.UI).Width + Look.P(10);
+            startRect = Skin.StartRect(startRect, Math.Min(h, Look.P(28)), Look.S);
+            int unseen = Notices.Unseen;
+            int clockW = Text95.Measure(clockText, Look.UI).Width + Look.P(10) + (unseen > 0 ? Text95.Measure(Badge(unseen), Look.UI).Width + Look.P(8) : 0);
             bool peek = Prefs.Get("ReplaceTaskbar", true) && Native.IsWindows;
             bool controls = Native.IsWindows;
             bool battery = controls && HasBattery && Prefs.Get("TrayBattery", true);
@@ -368,20 +373,30 @@ namespace Retro95
         {
             var g = e.Graphics;
             int s = Look.S;
-            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, ClientRectangle);
-            // top edge: light grey then white, like the 1995 taskbar
-            using (var b = new SolidBrush(Look.Light)) g.FillRectangle(b, 0, 0, Width, s);
-            using (var b = new SolidBrush(Look.White)) g.FillRectangle(b, 0, s, Width, s);
-
-            // Start button
-            bool sd = startDown || shell.StartMenuOpen;
-            if (sd) Look.Pressed(g, startRect); else Look.Raised(g, startRect);
-            int o = sd ? s : 0;
+            bool modern = Skin.Modern;
+            bool sd = startDown || (shell != null && shell.StartMenuOpen);
             var logo = Icons.Get("logo", false);
-            g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.DrawImage(logo, new Rectangle(startRect.X + Look.P(3) + o, startRect.Y + (startRect.Height - logo.Height) / 2 + o, logo.Width, logo.Height));
-            Look.Text(g, "Start", Look.Bold, Color.Black, new Rectangle(startRect.X + Look.P(21) + o, startRect.Y + o, startRect.Width - Look.P(21), startRect.Height), TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-            if (sd) Look.Focus(g, Rectangle.Inflate(startRect, -Look.P(3), -Look.P(3)));
+            if (modern)
+            {
+                Skin.Bar(g, ClientRectangle, s);
+                Skin.StartButton(g, startRect, sd, logo, s);
+            }
+            else
+            {
+                using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, ClientRectangle);
+                // top edge: light grey then white, like the 1995 taskbar
+                using (var b = new SolidBrush(Look.Light)) g.FillRectangle(b, 0, 0, Width, s);
+                using (var b = new SolidBrush(Look.White)) g.FillRectangle(b, 0, s, Width, s);
+
+                // Start button
+                if (sd) Look.Pressed(g, startRect); else Look.Raised(g, startRect);
+                int o = sd ? s : 0;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(logo, new Rectangle(startRect.X + Look.P(3) + o, startRect.Y + (startRect.Height - logo.Height) / 2 + o, logo.Width, logo.Height));
+                Look.Text(g, "Start", Look.Bold, Color.Black, new Rectangle(startRect.X + Look.P(21) + o, startRect.Y + o, startRect.Width - Look.P(21), startRect.Height), TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                if (sd) Look.Focus(g, Rectangle.Inflate(startRect, -Look.P(3), -Look.P(3)));
+            }
+            var ink = Skin.BarText;
 
             // window buttons
             var fg = lastForeground;
@@ -389,13 +404,14 @@ namespace Retro95
             {
                 var bt = buttons[i]; var t = bt.Members[0]; var r = bt.Bounds;
                 bool on = bt.Has(fg) || pressedTask == i;
-                if (on)
+                if (modern) Skin.TaskButton(g, r, on, s);
+                else if (on)
                 {
                     using (var d = Look.Dither(Look.White, Look.Face)) g.FillRectangle(d, Rectangle.Inflate(r, -2 * s, -2 * s));
                     Look.Pressed(g, r);
                 }
                 else Look.Raised(g, r);
-                int oo = on ? s : 0;
+                int oo = on && !modern ? s : 0;
                 var ic = TaskIcon(t.Hwnd);
                 int isz = Look.P(16);
                 var ir = new Rectangle(r.X + Look.P(4) + oo, r.Y + (r.Height - isz) / 2 + oo, isz, isz);
@@ -411,25 +427,39 @@ namespace Retro95
                     using (var bb = new SolidBrush(Look.Navy)) g.FillRectangle(bb, badge);
                     Look.Text(g, count, Look.UI, Color.White, badge, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
                     tr.X = badge.Right + Look.P(3); tr.Width = r.Right - tr.X - Look.P(14);
-                    Look.Arrow(g, Color.Black, r.Right - Look.P(8) + oo, r.Y + r.Height / 2 + oo, 3, 'd');
+                    Look.Arrow(g, ink, r.Right - Look.P(8) + oo, r.Y + r.Height / 2 + oo, 3, 'd');
                 }
                 if (tr.Width > Look.P(8))
-                    Look.Text(g, bt.Title, on ? Look.Bold : Look.UI, Color.Black, tr, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+                    Look.Text(g, bt.Title, on ? Look.Bold : Look.UI, ink, tr, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             }
 
             // tray
-            Look.Thin(g, trayRect);
+            if (modern) Skin.Tray(g, new Rectangle(trayRect.X, 0, Width - trayRect.X, Height), s);
+            else Look.Thin(g, trayRect);
             g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Default;
             foreach (var ic in shownIcons)
                 if (ic.Image != null) try { g.DrawImage(ic.Image, ic.Bounds); } catch { }
             g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
-            if (!networkRect.IsEmpty) TrayArt.Network(g, networkRect);
-            if (!batteryRect.IsEmpty) TrayArt.Battery(g, batteryRect);
-            if (Native.IsWindows) TrayArt.Speaker(g, volumeRect, volLevel, volMuted, volKnown);
+            if (!networkRect.IsEmpty) Skin.Light(g, networkRect, TrayArt.Network);
+            if (!batteryRect.IsEmpty) Skin.Light(g, batteryRect, TrayArt.Battery);
+            if (Native.IsWindows) Skin.Light(g, volumeRect, (gg, rr) => TrayArt.Speaker(gg, rr, volLevel, volMuted, volKnown));
             else g.DrawImage(Icons.Get("sound", false), volumeRect);
-            if (!peekRect.IsEmpty) Look.Arrow(g, Color.Black, peekRect.X + peekRect.Width / 2, peekRect.Y + peekRect.Height / 2, 4, 'l');
-            Look.Text(g, clockText, Look.UI, Color.Black, clockRect, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+            if (!peekRect.IsEmpty) Look.Arrow(g, ink, peekRect.X + peekRect.Width / 2, peekRect.Y + peekRect.Height / 2, 4, 'l');
+            var cr = clockRect;
+            int unseen = Notices.Unseen;
+            if (unseen > 0)
+            {
+                // new messages: a small count in front of the time (click the clock to read them)
+                string n = Badge(unseen);
+                var ns = Text95.Measure(n, Look.UI);
+                var badge = new Rectangle(cr.X + Look.P(3), cr.Y + (cr.Height - ns.Height) / 2, ns.Width + Look.P(4), ns.Height);
+                using (var bb = new SolidBrush(Look.Navy)) g.FillRectangle(bb, badge);
+                Look.Text(g, n, Look.UI, Color.White, badge, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                cr = new Rectangle(badge.Right, cr.Y, cr.Right - badge.Right, cr.Height);
+            }
+            Look.Text(g, clockText, Look.UI, ink, cr, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
+        static string Badge(int n) { return n > 9 ? "9+" : n.ToString(); }
 
         int TaskAt(Point p) { for (int i = 0; i < buttons.Count; i++) if (buttons[i].Bounds.Contains(p)) return i; return -1; }
         TrayIcon TrayAt(Point p)
@@ -477,7 +507,7 @@ namespace Retro95
             if (key == -13) { float v; bool m; tip.SetToolTip(this, Audio.Get(out v, out m) ? (m ? "Volume: muted" : "Volume: " + (int)Math.Round(v * 100) + "%") : "Volume"); return; }
             if (i >= 0 && buttons[i].Stack) tip.SetToolTip(this, buttons[i].Title + " (" + buttons[i].Members.Count + " windows)");
             else if (i >= 0 && Text95.Measure(buttons[i].Title ?? "", Look.Bold).Width > buttons[i].Bounds.Width - Look.P(26)) tip.SetToolTip(this, buttons[i].Title);
-            else if (key == -10) tip.SetToolTip(this, DateTime.Now.ToString("dddd, MMMM d, yyyy"));
+            else if (key == -10) tip.SetToolTip(this, DateTime.Now.ToString("dddd, MMMM d, yyyy") + "\nClick for notifications, double-click for the date and time");
             else if (peekRect.Contains(e.Location)) { hoverTip = -11; tip.SetToolTip(this, "Show the Windows 11 tray (Wi-Fi, battery, hidden icons)"); }
             else tip.SetToolTip(this, "");
         }
@@ -503,14 +533,15 @@ namespace Retro95
             base.OnMouseUp(e);
             if (sizing) { sizing = false; Capture = false; SetAppBarPos(); return; }
             var ti = TrayAt(e.Location);
-            if (skipUp) { skipUp = false; if (ti != null || volumeRect.Contains(e.Location)) return; }
+            if (skipUp) { skipUp = false; if (ti != null || volumeRect.Contains(e.Location) || clockRect.Contains(e.Location)) return; }
             if (ti != null)
             {
                 TrayHost.Click(ti, e.Button, false, PointToScreen(e.Location));
                 return;
             }
-            if (e.Button == MouseButtons.Left && volumeRect.Contains(e.Location)) { ControlCenter.Close(); VolumePopup.Toggle(this, RectangleToScreen(volumeRect)); return; }
-            if (e.Button == MouseButtons.Left && ControlAt(e.Location)) { VolumePopup.CloseIt(); ControlCenter.Toggle(this); return; }
+            if (e.Button == MouseButtons.Left && clockRect.Contains(e.Location)) { ControlCenter.Close(); VolumePopup.CloseIt(); NotificationsPopup.Toggle(this, RectangleToScreen(clockRect)); return; }
+            if (e.Button == MouseButtons.Left && volumeRect.Contains(e.Location)) { ControlCenter.Close(); NotificationsPopup.CloseIt(); VolumePopup.Toggle(this, RectangleToScreen(volumeRect)); return; }
+            if (e.Button == MouseButtons.Left && ControlAt(e.Location)) { VolumePopup.CloseIt(); NotificationsPopup.CloseIt(); ControlCenter.Toggle(this); return; }
             int i = TaskAt(e.Location);
             int was = pressedTask; pressedTask = -1; Invalidate();
             if (e.Button == MouseButtons.Left && i >= 0 && i == was) { if (buttons[i].Stack) StackMenu(buttons[i], false); else ClickTask(buttons[i].Members[0]); }
@@ -525,7 +556,7 @@ namespace Retro95
             base.OnMouseDoubleClick(e);
             var ti = TrayAt(e.Location);
             if (ti != null) { if (e.Button == MouseButtons.Left) { skipUp = true; TrayHost.Click(ti, e.Button, true, PointToScreen(e.Location)); } return; }
-            if (clockRect.Contains(e.Location)) { if (SystemApps.On) Shell.RunApp("datetime", ""); else Shell.Launch("control.exe", "timedate.cpl"); }
+            if (clockRect.Contains(e.Location)) { skipUp = true; NotificationsPopup.CloseIt(); if (SystemApps.On) Shell.RunApp("datetime", ""); else Shell.Launch("control.exe", "timedate.cpl"); }
             else if (volumeRect.Contains(e.Location)) { skipUp = true; ControlCenter.Close(); VolumePopup.CloseIt(); if (SystemApps.On) Shell.RunApp("volume", ""); else Shell.Launch("sndvol.exe", ""); }
         }
 

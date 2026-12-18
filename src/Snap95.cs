@@ -23,6 +23,9 @@ namespace Retro95
         }
 
         static bool busy;
+        /// <summary>The last screenshot being written to its file (wait for it before reading the file).</summary>
+        public static System.Threading.Thread Saving;
+        public static void WaitSaved() { var t = Saving; if (t != null) try { t.Join(5000); } catch { } }
 
         /// <summary>Takes a screenshot; done gets the picture and the file it was saved to (by default it opens the Screenshot window).</summary>
         public static void Take(SnapMode mode, Action<Bitmap, string> done, Action cancelled = null)
@@ -31,7 +34,17 @@ namespace Retro95
             busy = true;
             try
             {
-                if (done == null) done = delegate (Bitmap b, string file) { b.Dispose(); Shell.RunApp("snapshot", file); };
+                if (done == null) done = delegate (Bitmap b, string file)
+                {
+                    // inside the shell, open the window right here with the picture it already has: no new program
+                    // to start and no file to read back, so it shows at once
+                    if (Shell.Current != null)
+                    {
+                        try { var v = new SnapshotViewer(b, file); v.Show(); v.Activate(); return; }
+                        catch (Exception ex) { Program.Log(ex); }
+                    }
+                    b.Dispose(); Shell.RunApp("snapshot", file);
+                };
                 var vs = SystemInformation.VirtualScreen;
                 Rectangle area = vs;
                 if (mode == SnapMode.Window)
@@ -77,7 +90,15 @@ namespace Retro95
             {
                 Directory.CreateDirectory(Folder);
                 file = Path.Combine(Folder, "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HHmmss") + ".png");
-                b.Save(file, ImageFormat.Png);
+                // a big screen takes a while to pack into a .png: do it on the side, from a copy
+                var copy = new Bitmap(b);
+                string target = file;
+                Saving = new System.Threading.Thread(delegate ()
+                {
+                    try { copy.Save(target, ImageFormat.Png); } catch (Exception ex) { Program.Log(ex); }
+                    finally { copy.Dispose(); }
+                }) { IsBackground = false };
+                Saving.Start();
             }
             catch (Exception ex) { Program.Log(ex); }
             if (Prefs.Get("Sound", true)) try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
@@ -164,8 +185,21 @@ namespace Retro95
         readonly Panel scroller;
         readonly ToolStripStatusLabel status;
 
+        /// <summary>A screenshot just taken: shows the picture it was given (it takes it over).</summary>
+        public SnapshotViewer(Bitmap shot, string path) : this(null) { Show(shot, path); }
+
+        void Show(Bitmap shot, string path)
+        {
+            Load2(null);
+            image = shot; file = path;
+            pic.Image = image;
+            Text = (file != null ? Path.GetFileNameWithoutExtension(file) : "Screenshot") + " - Screenshot";
+            status.Text = string.Format("{0} x {1} pixels.  Saved as {2}.  Also copied to the clipboard.", image.Width, image.Height, file);
+        }
+
         public SnapshotViewer(string path)
         {
+            Group = "snapshot";
             IconName = "image";
             Size = new Size(Look.P(640), Look.P(480));
             var menu = MakeMenu(this);
@@ -180,12 +214,13 @@ namespace Retro95
                 Item("E&xit", Keys.None, delegate { Close(); }));
             AddMenu(menu, "&Edit",
                 Item("&Copy", Keys.Control | Keys.C, delegate { if (image != null) try { Clipboard.SetImage(image); } catch { } }),
-                Item("Edit in &Paint", Keys.Control | Keys.E, delegate { if (file != null) Shell.RunApp("paint", file); }),
+                Item("Edit in &Paint", Keys.Control | Keys.E, delegate { if (file != null) { Snapshot.WaitSaved(); Shell.RunApp("paint", file); } }),
                 new ToolStripSeparator(),
                 Item("&Delete Screenshot", Keys.None, delegate
                 {
                     if (file == null || !Dialogs.YesNo(this, "Delete this screenshot?\n\n" + file, "Screenshot", "question")) return;
                     var f = file; Load2(null);
+                    Snapshot.WaitSaved();
                     try { File.Delete(f); } catch (Exception ex) { Dialogs.Message(this, ex.Message, "Screenshot", "error"); }
                 }));
             AddMenu(menu, "&Help",
@@ -201,7 +236,7 @@ namespace Retro95
             b("A&rea...", delegate { New(SnapMode.Region); });
             b("&Save As...", SaveAs);
             b("&Copy", delegate { if (image != null) try { Clipboard.SetImage(image); } catch { } });
-            b("Edit in &Paint", delegate { if (file != null) Shell.RunApp("paint", file); });
+            b("Edit in &Paint", delegate { if (file != null) { Snapshot.WaitSaved(); Shell.RunApp("paint", file); } });
 
             scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Look.Shadow, BorderStyle = BorderStyle.Fixed3D };
             pic = new PictureBox { SizeMode = PictureBoxSizeMode.AutoSize, Location = new Point(Look.P(4), Look.P(4)) };
@@ -220,6 +255,7 @@ namespace Retro95
         {
             if (image != null) { pic.Image = null; image.Dispose(); image = null; }
             file = null;
+            if (!string.IsNullOrEmpty(path)) Snapshot.WaitSaved();
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
                 try { using (var tmp = Image.FromFile(path)) image = new Bitmap(tmp); file = path; } catch (Exception ex) { Program.Log(ex); }
             pic.Image = image;
@@ -235,7 +271,7 @@ namespace Retro95
             t.Tick += delegate
             {
                 t.Stop(); t.Dispose();
-                Snapshot.Take(mode, (b, f) => { b.Dispose(); Load2(f); WindowState = FormWindowState.Normal; Activate(); },
+                Snapshot.Take(mode, (b, f) => { Show(b, f); WindowState = FormWindowState.Normal; Activate(); },
                     delegate { WindowState = FormWindowState.Normal; Activate(); });
             };
             t.Start();

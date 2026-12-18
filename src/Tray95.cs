@@ -283,6 +283,7 @@ namespace Retro95
 
         public static void Show(Taskbar bar, TrayIcon icon, string title, string text, uint kind)
         {
+            Notices.Add(icon, title, text, kind);
             if (open.Count >= 4) open[0].Close();
             var b = new Balloon95(icon, title, text, kind);
             open.Add(b);
@@ -344,9 +345,7 @@ namespace Retro95
             var g = e.Graphics;
             Look.Frame(g, ClientRectangle);
             var t = TitleBar;
-            if (Prefs.Get("Gradient", false))
-                using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(t, Look.Navy, Look.NavyLight, 0f)) g.FillRectangle(b, t);
-            else using (var b = new SolidBrush(Look.Navy)) g.FillRectangle(b, t);
+            Look.FillTitle(g, t, true);
             int x = t.X + Look.P(2);
             if (icon != null && icon.Image != null)
             {
@@ -354,7 +353,7 @@ namespace Retro95
                 x += Look.P(19);
             }
             closeRect = new Rectangle(t.Right - Look.P(18), t.Y + Look.P(2), Look.P(16), Look.P(14));
-            Look.Text(g, title, Look.Bold, Color.White, new Rectangle(x, t.Y, closeRect.X - x - Look.P(2), t.Height),
+            Look.Text(g, title, Look.Bold, Look.TitleText(true), new Rectangle(x, t.Y, closeRect.X - x - Look.P(2), t.Height),
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             Window95.PaintCaptionButton(g, closeRect, 2, closeDown, false, true);
 
@@ -408,6 +407,21 @@ namespace Retro95
         {
             int s = Look.S;
             g.FillRectangle(b, r.X + x * s, r.Y + y * s, w * s, h * s);
+        }
+
+        /// <summary>The sun, for the screen brightness: a yellow disc with a black edge and eight rays.</summary>
+        public static void Sun(Graphics g, Rectangle r)
+        {
+            using (var k = new SolidBrush(Color.Black))
+            using (var y = new SolidBrush(Color.Yellow))
+            {
+                Px(g, y, r, 6, 5, 4, 6); Px(g, y, r, 5, 6, 6, 4);
+                Px(g, k, r, 6, 4, 4, 1); Px(g, k, r, 6, 11, 4, 1); Px(g, k, r, 4, 6, 1, 4); Px(g, k, r, 11, 6, 1, 4);
+                Px(g, k, r, 5, 5, 1, 1); Px(g, k, r, 10, 5, 1, 1); Px(g, k, r, 5, 10, 1, 1); Px(g, k, r, 10, 10, 1, 1);
+                // the rays
+                Px(g, k, r, 7, 0, 2, 3); Px(g, k, r, 7, 13, 2, 3); Px(g, k, r, 0, 7, 3, 2); Px(g, k, r, 13, 7, 3, 2);
+                Px(g, k, r, 2, 2, 2, 2); Px(g, k, r, 12, 2, 2, 2); Px(g, k, r, 2, 12, 2, 2); Px(g, k, r, 12, 12, 2, 2);
+            }
         }
 
         /// <summary>Four signal bars, rising left to right.</summary>

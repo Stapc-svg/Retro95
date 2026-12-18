@@ -17,6 +17,7 @@ namespace Retro95
         public Color[] Colors;          // face, light, shadow, title, title2, inactive, inactive2, inactive text (null: standard)
         public Action<Graphics, int, int, Random> Paint;   // the wallpaper (null: none)
         public int Pixel = 1;                              // draw small and blow up, for chunky pixels
+        public string Skin;                                // "xp" or "7": the later title bars, taskbar and Start button
     }
 
     internal static class Themes
@@ -37,6 +38,10 @@ namespace Retro95
                 Colors = new[] { C(184, 200, 176), C(220, 232, 212), C(112, 132, 104), C(0, 96, 0), C(72, 168, 64), C(112, 132, 104), C(176, 192, 168), C(208, 220, 200) } },
             new Theme { Name = "Arcade", Id = "arcade", Desktop = C(0, 0, 0), Sound = "arcade", Cursor = "#FF80FF", Paint = Arcade, Pixel = 2,
                 Colors = new[] { C(192, 192, 192), C(223, 223, 223), C(128, 128, 128), C(128, 0, 128), C(255, 0, 255), C(128, 128, 128), C(192, 192, 192), C(192, 192, 192) } },
+            new Theme { Name = "Windows XP Style", Id = "xp", Desktop = C(58, 110, 165), Sound = "classic", Cursor = "", Paint = Hill, Skin = "xp",
+                Colors = new[] { C(236, 233, 216), C(241, 239, 226), C(172, 168, 153), C(49, 106, 197), C(61, 149, 255), C(122, 150, 223), C(157, 185, 235), C(216, 228, 248) } },
+            new Theme { Name = "Windows 7 Style", Id = "seven", Desktop = C(30, 80, 140), Sound = "classic", Cursor = "", Paint = Aurora, Skin = "7",
+                Colors = new[] { C(240, 240, 240), C(227, 227, 227), C(160, 160, 160), C(51, 153, 255), C(120, 190, 255), C(191, 205, 219), C(220, 228, 238), C(110, 110, 110) } },
             new Theme { Name = "Rainy Day", Id = "rain", Desktop = C(88, 96, 112), Sound = "rain", Cursor = "#C0C0C0", Paint = Rain,
                 Colors = new[] { C(184, 184, 192), C(216, 216, 224), C(116, 116, 128), C(56, 88, 120), C(120, 152, 184), C(120, 120, 132), C(176, 176, 188), C(208, 208, 216) } },
         };
@@ -94,6 +99,7 @@ namespace Retro95
                     Prefs.Set("WallpaperMode", "Stretch");
                 }
             }
+            if (parts.Colors) Prefs.Set("Skin", t.Skin ?? "95");
             if (parts.Colors)
                 Prefs.Set("Scheme", t.Colors == null ? "" : Look.SchemeText(t.Colors[0], t.Colors[1], t.Colors[2], t.Colors[3], t.Colors[4], t.Colors[5], t.Colors[6], t.Colors[7]));
             if (parts.Sounds) Prefs.Set("SoundStyle", t.Sound);
@@ -262,6 +268,69 @@ namespace Retro95
             }
         }
 
+        /// <summary>For the XP-style theme: a green hill under a blue sky with soft clouds.</summary>
+        static void Hill(Graphics g, int w, int h, Random rnd)
+        {
+            Sky(g, w, h, C(30, 86, 196), C(160, 200, 245), 0.75f);
+            using (var b = new SolidBrush(C(160, 200, 245))) g.FillRectangle(b, 0, (int)(h * 0.74f), w, h);
+            // clouds: clusters of soft white puffs
+            for (int c = 0; c < 5; c++)
+            {
+                float cx = (float)(w * (0.08 + 0.2 * c + 0.06 * rnd.NextDouble())), cy = (float)(h * (0.12 + 0.25 * rnd.NextDouble()));
+                // many faint, flat puffs, each with a soft edge, so they blend into one cloud
+                for (int i = 0; i < 40; i++)
+                {
+                    double a = rnd.NextDouble() * Math.PI * 2, d = Math.Sqrt(rnd.NextDouble());
+                    float px = cx + (float)(Math.Cos(a) * d * w / 11), py = cy + (float)(Math.Sin(a) * d * h / 28);
+                    float rw = h / 16f + rnd.Next(h / 24), rh = rw * 0.55f;
+                    for (int k = 0; k < 3; k++)
+                        using (var b = new SolidBrush(Color.FromArgb(9, 255, 255, 255)))
+                            g.FillEllipse(b, px - rw * (1 - k * 0.25f), py - rh * (1 - k * 0.25f), 2 * rw * (1 - k * 0.25f), 2 * rh * (1 - k * 0.25f));
+                }
+            }
+            // a lighter hill far behind, then the big one in front
+            using (var p = new GraphicsPath())
+            {
+                p.AddBezier(w * 0.35f, h * 0.78f, w * 0.6f, h * 0.56f, w * 0.85f, h * 0.58f, w * 1.05f, h * 0.66f);
+                p.AddLine(w * 1.05f, h * 1f, w * 0.35f, h * 1f);
+                p.CloseFigure();
+                using (var b = new LinearGradientBrush(new RectangleF(0, h * 0.55f, w, h * 0.45f), C(150, 205, 100), C(90, 160, 50), 90f)) g.FillPath(b, p);
+            }
+            using (var p = new GraphicsPath())
+            {
+                p.AddBezier(-w * 0.05f, h * 0.7f, w * 0.2f, h * 0.5f, w * 0.5f, h * 0.55f, w * 1.05f, h * 0.82f);
+                p.AddLine(w * 1.05f, h * 1.01f, -w * 0.05f, h * 1.01f);
+                p.CloseFigure();
+                using (var b = new LinearGradientBrush(new RectangleF(0, h * 0.5f, w, h * 0.51f), C(120, 196, 56), C(40, 116, 24), 90f)) g.FillPath(b, p);
+                // grass: little light strokes on the hill
+                var clip = g.Clip; g.SetClip(p);
+                using (var pen = new Pen(Color.FromArgb(40, 230, 255, 160), 1))
+                    for (int i = 0; i < w * h / 600; i++) { int x = rnd.Next(w), y = (int)(h * 0.5) + rnd.Next(h / 2); g.DrawLine(pen, x, y, x + 3, y - 1); }
+                g.Clip = clip;
+            }
+        }
+
+        /// <summary>For the 7-style theme: deep blue with soft streaks of light.</summary>
+        static void Aurora(Graphics g, int w, int h, Random rnd)
+        {
+            var r = new Rectangle(0, 0, w, h);
+            using (var b = new LinearGradientBrush(new Rectangle(0, -1, w, h + 2), C(4, 30, 80), C(4, 40, 100), 90f))
+            {
+                b.InterpolationColors = new ColorBlend { Positions = new[] { 0f, 0.55f, 1f }, Colors = new[] { C(4, 28, 76), C(18, 92, 172), C(4, 36, 96) } };
+                g.FillRectangle(b, r);
+            }
+            // sweeping streaks, wide and faint, then thin and bright
+            for (int i = 0; i < 7; i++)
+            {
+                float y0 = h * (0.45f + 0.06f * i), lift = h * (0.18f + 0.04f * i);
+                using (var pen = new Pen(Color.FromArgb(i < 4 ? 26 : 50, 140, 210, 255), i < 4 ? h / 14f : Math.Max(1f, h / 300f)))
+                    g.DrawBezier(pen, -w * 0.1f, y0 + lift, w * 0.3f, y0 - lift, w * 0.65f, y0 + lift * 0.6f, w * 1.1f, y0 - lift * 0.8f);
+            }
+            // soft lights
+            for (int i = 0; i < 18; i++)
+                Dot(g, Color.FromArgb(18 + rnd.Next(18), 180, 225, 255), rnd.Next(w), (float)(h * (0.3 + 0.5 * rnd.NextDouble())), h / 60f + rnd.Next(h / 25));
+        }
+
         static void Rain(Graphics g, int w, int h, Random rnd)
         {
             Sky(g, w, h, C(72, 80, 96), C(150, 158, 170), 1f);
@@ -313,7 +382,7 @@ namespace Retro95
             int gy = Look.P(22);
             Func<string, CheckBox> add = text => { var c = new CheckBox { Text = text, Font = Look.UI, Checked = true, Location = new Point(Look.P(10), gy), Size = new Size(grp.Width - Look.P(16), Look.P(20)), FlatStyle = FlatStyle.System }; grp.Controls.Add(c); gy += Look.P(28); return c; };
             cWall = add("Desktop &wallpaper");
-            cColors = add("Window &colors");
+            cColors = add("Window &colors and style");
             cSounds = add("&Sound events");
             cPointers = add("&Mouse pointers");
             Controls.Add(grp);
@@ -384,11 +453,27 @@ namespace Retro95
             if (wall != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(wall, screen); }
             var c = theme.Colors ?? new[] { Color.FromArgb(192, 192, 192), Color.FromArgb(223, 223, 223), Color.FromArgb(128, 128, 128), Color.FromArgb(0, 0, 128), Color.FromArgb(16, 132, 208), Color.FromArgb(128, 128, 128), Color.FromArgb(192, 192, 192), Color.FromArgb(192, 192, 192) };
             int s = Look.S;
+            // draw it in the theme's own look (1995, XP style or 7 style), then put the current one back
+            string was = Skin.Id;
+            Skin.Id = theme.Skin ?? "95";
+            try { PaintScreen(g, screen, c, s); }
+            finally { Skin.Id = was; }
+        }
+
+        void PaintScreen(Graphics g, Rectangle screen, Color[] c, int s)
+        {
             // an inactive window behind an active one
             Win(g, new Rectangle(screen.X + Look.P(18), screen.Y + Look.P(14), Look.P(150), Look.P(80)), "Inactive Window", c, false);
             Win(g, new Rectangle(screen.X + Look.P(60), screen.Y + Look.P(46), Look.P(170), Look.P(96)), "Active Window", c, true);
             // the taskbar
             var bar = new Rectangle(screen.X, screen.Bottom - Look.P(16), screen.Width, Look.P(16));
+            if (Skin.Modern)
+            {
+                Skin.Bar(g, bar, s);
+                using (var small = new Bitmap(Icons.Get("logo", false), Look.P(10), Look.P(10)))
+                    Skin.StartButton(g, Skin.XP ? new Rectangle(bar.X, bar.Y, Look.P(48), bar.Height) : new Rectangle(bar.X + Look.P(2), bar.Y, Look.P(18), bar.Height), false, small, s, 10);
+                return;
+            }
             using (var b = new SolidBrush(c[0])) g.FillRectangle(b, bar);
             using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, bar.X, bar.Y, bar.Width, s);
             var start = new Rectangle(bar.X + Look.P(2), bar.Y + Look.P(2), Look.P(34), bar.Height - Look.P(3));
@@ -406,13 +491,15 @@ namespace Retro95
         {
             Bevel(g, r, c, true);
             var t = new Rectangle(r.X + Look.P(3), r.Y + Look.P(3), r.Width - Look.P(6), Look.P(13));
-            if (Prefs.Get("Gradient", false))
+            if (Skin.Modern) Skin.Title(g, t, on);
+            else if (Prefs.Get("Gradient", false))
                 using (var b = new LinearGradientBrush(t, on ? c[3] : c[5], on ? c[4] : c[6], 0f)) g.FillRectangle(b, t);
             else using (var b = new SolidBrush(on ? c[3] : c[5])) g.FillRectangle(b, t);
             using (var f = Look.MakeFont("Microsoft Sans Serif", 9, FontStyle.Bold))
-                TextRenderer.DrawText(g, title, f, new Rectangle(t.X + Look.P(3), t.Y, t.Width, t.Height), on ? Color.White : c[7], TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                TextRenderer.DrawText(g, title, f, new Rectangle(t.X + Look.P(3), t.Y, t.Width, t.Height), Skin.Modern ? Skin.TitleText(on) : on ? Color.White : c[7], TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             var cb = new Rectangle(t.Right - Look.P(13), t.Y + Look.P(2), Look.P(11), Look.P(9));
-            Bevel(g, cb, c, true);
+            if (Skin.Modern) Skin.CaptionButton(g, cb, 2, false, true, Look.S);
+            else Bevel(g, cb, c, true);
             var body = new Rectangle(r.X + Look.P(5), t.Bottom + Look.P(4), r.Width - Look.P(10), r.Bottom - t.Bottom - Look.P(9));
             using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, body);
             Look.Ring(g, body, c[2], Color.White);

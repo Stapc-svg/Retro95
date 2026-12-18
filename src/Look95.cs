@@ -63,6 +63,7 @@ namespace Retro95
                 c[i] = def[i];
                 if (i < parts.Length && parts[i].Trim().Length > 0) try { c[i] = ColorTranslator.FromHtml(parts[i].Trim()); } catch { }
             }
+            Skin.Id = Prefs.Get("Skin", "95");
             Face = c[0]; Light = c[1]; Shadow = c[2]; Navy = c[3]; NavyLight = c[4]; TitleOff = c[5]; TitleOffLight = c[6]; TitleOffText = c[7];
         }
         public static string SchemeText(Color face, Color light, Color shadow, Color title, Color title2, Color off, Color off2, Color offText)
@@ -74,12 +75,13 @@ namespace Retro95
         public static void FillTitle(Graphics g, Rectangle t, bool on)
         {
             if (t.Width <= 0 || t.Height <= 0) return;
+            if (Skin.Modern) { Skin.Title(g, t, on); return; }
             if (Prefs.Get("Gradient", false))
                 using (var b = new LinearGradientBrush(t, on ? Navy : TitleOff, on ? NavyLight : TitleOffLight, 0f)) g.FillRectangle(b, t);
             else
                 using (var b = new SolidBrush(on ? Navy : TitleOff)) g.FillRectangle(b, t);
         }
-        public static Color TitleText(bool on) { return on ? Color.White : TitleOffText; }
+        public static Color TitleText(bool on) { return Skin.Modern ? Skin.TitleText(on) : on ? Color.White : TitleOffText; }
 
         /// <summary>After the scheme changes: controls still painted in the old grey get the new one.</summary>
         public static void Recolor(Control c, Color oldFace)

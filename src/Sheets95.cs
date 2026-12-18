@@ -40,7 +40,7 @@ namespace Retro95
             var rLeft = bc.At(new RadioButton { Text = "&Left-handed", Font = Look.UI, Checked = lefty, AutoSize = true }, b.InnerWidth / Look.S - 100, 0);
             var leftText = bc.Text("", 4, 30, 120, 60);
             var rightText = bc.Text("", b.InnerWidth / Look.S - 112, 30, 112, 60);
-            var mousePic = bc.At(Art.Picture(44, 76, (g, r) => Art.Mouse(g, new Rectangle(r.X + Look.P(4), r.Y + Look.P(8), r.Width - Look.P(8), r.Height - Look.P(10)), rLeft.Checked)), (b.InnerWidth / Look.S - 44) / 2, 24);
+            var mousePic = bc.At(Art.Picture(52, 90, (g, r) => Art.Mouse(g, new Rectangle(r.X + Look.P(4), r.Y + Look.P(8), r.Width - Look.P(8), r.Height - Look.P(10)), rLeft.Checked)), (b.InnerWidth / Look.S - 52) / 2, 20);
             Action showButtons = delegate
             {
                 string sel = "- Normal Select\n- Normal Drag", ctx = "- Context Menu\n- Special Drag";

@@ -23,10 +23,14 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 **Shell**
 - Taskbar with a Start button, a button for each open window (left-click to switch,
   right-click for Restore / Minimize / Maximize / Close), and the tray with a clock
-  (hover for the date, double-click for Date/Time)
+  (hover for the date, double-click for Date/Time, click for your notifications)
 - The tray shows the icons of programs running in the background (OneDrive, Discord, antivirus…).
   Click, double-click and right-click them as usual. Their messages pop up as small 1995 windows
   above the clock instead of Windows 11 cards
+- Notifications: click the clock to see every message you got, newest first, with the program, the time and
+  the whole text (they are kept after a restart). A number next to the clock shows how many are new. Click a
+  message to open its program, right-click to remove it, or *Clear All*. *Windows Notifications...* opens
+  Windows 11's own list, for messages from Store apps (Teams, Mail) that Retro95 can't read
 - Control Center: click the signal, battery or speaker icon by the clock for Wi-Fi (turn it on and off, pick
   a network), Bluetooth (on/off, devices), volume and mute, screen brightness, battery, airplane mode,
   night light, and Windows 11's own quick settings and notifications
@@ -34,7 +38,7 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   back. Windows 11's own animation is switched off while Retro95 runs and comes back when it quits
 - Screenshot: **Print Screen** takes the whole screen, **Alt+Print Screen** the active window and
   **Windows+Shift+S** lets you drag a box. The picture is copied to the clipboard, saved in
-  *Pictures\Screenshots* and shown in the 1995 Screenshot window (Save As, Copy, Edit in Paint, New)
+  *Pictures\Screenshots* and shown at once in the 1995 Screenshot window (Save As, Copy, Edit in Paint, New)
 - 1995 system programs: Close Program (**Ctrl+Shift+Esc**), Date/Time Properties (double-click the clock),
   Volume Control with a slider for every program playing sound (double-click the speaker) and System
   Properties (with Device Manager). Windows' own Notepad, Paint, Calculator, WordPad, Snipping Tool,
@@ -87,9 +91,12 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   number on it. Click it for a list of the windows; right-click it to restore, minimize or close them all.
   Turn it off in *Taskbar Properties* ("Stack a program's windows into one taskbar button")
 - **Desktop Themes**, like the 1995 Plus! pack (*Control Panel → Desktop Themes* or *Start → Settings*):
-  Retro95 Standard, Deep Space, Under the Sea, Desert Sunset, Pixel Forest, Arcade and Rainy Day. Each theme
-  changes the wallpaper, the window and title bar colors, the sound style and the mouse pointers together;
-  clear a box to keep any part you have now. All the pictures are drawn by Retro95's own code
+  Retro95 Standard, Deep Space, Under the Sea, Desert Sunset, Pixel Forest, Arcade, Rainy Day, and two later
+  looks: **Windows XP Style** (blue title bars, glossy buttons with a red close, the blue taskbar with a green
+  "start" button, a green hill under a blue sky) and **Windows 7 Style** (light blue title bars, a dark taskbar
+  with a round Start orb, a deep blue wallpaper). Each theme changes the wallpaper, the window and title bar
+  colors and style, the sound style and the mouse pointers together; clear a box to keep any part you have
+  now. All the pictures are drawn by Retro95's own code
 - Pixel-art mouse pointers (*Control Panel → Mouse → Pointers → Scheme: Retro95 Pixel*): 14 pointers drawn the
   1995 way (arrow, hourglass, text, resize, hand, help…) in 5 sizes with square pixels, so they stay sharp at
   any screen scale. Pick their color too. Windows gets its own pointers back when Retro95 quits
@@ -100,6 +107,8 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   *Control Panel → Sounds*, or put your own `.wav` files in `%APPDATA%\Retro95\Sounds`
 - The volume keys on your keyboard show a 1995 volume bar above the taskbar (the speaker, navy blocks and
   the number) instead of Windows 11's green one. Turn it off in *Taskbar Properties*
+- Changing the screen brightness (a laptop's brightness keys) shows the same bar with a sun. Windows 11 may
+  still show its own bar too on some laptops, because the brightness keys go straight to Windows
 - Click the speaker by the clock for the 1995 volume pop-up (the sloped slider and Mute); double-click it for
   Volume Control: a column for the speakers and one for every program playing sound, each with Balance, Volume
   (with tick marks) and Mute, a level meter, and the sound card's name in the status bar
@@ -123,7 +132,7 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 | Calculator | Standard calculator with memory, works from the keyboard. Blue number keys, red operator and memory keys, dark red Back/CE/C, like 1995 |
 | Mines | Beginner/intermediate/expert/custom boards, question marks and best times |
 | Run, Find | Run box with history. Find searches programs and settings first, then the Windows search index (instant for your own files), then every folder, your user folder first. Several words find names with all of them, in any order |
-| Control Panel | The 1995 tabs, as they looked: Mouse Buttons (right- or left-handed with the mouse picture, double-click speed and the jack-in-the-box test), Keyboard Speed (repeat delay, repeat rate, the blinking cursor), Regional Settings with the world map, Accessibility (StickyKeys, FilterKeys, ToggleKeys with their pictures and Settings buttons), Power (power management, power status, battery meter, Suspend on the Start menu). And 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
+| Control Panel | The 1995 tabs, as they looked: Mouse Buttons (right- or left-handed with the 3D mouse picture, double-click speed and the jack-in-the-box test), Keyboard Speed (repeat delay, repeat rate, the blinking cursor), Regional Settings with the world map, Accessibility (StickyKeys, FilterKeys, ToggleKeys with their pictures and Settings buttons), Power (power management, power status, battery meter, Suspend on the Start menu). And 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
 | Internet Explorer | A 1995-style web browser: menus, big toolbar buttons (Back, Forward, Stop, Refresh, Home, Search, Favorites, History, Print, Font), a globe that turns while pages load, the Address bar (type an address, or words to search), a status bar, Favorites from your real Favorites folder (Ctrl+D adds one), Full Screen (F11), text size, View Source (opens in Notepad) and Internet Options (home page, search engine, clear history, cookies and temporary files). Pages are drawn by Microsoft Edge WebView2, which comes with Windows 11, so today's websites work. Open it from the desktop (*The Internet*), *Start → Programs*, or type an address or `iexplore` in Run |
 | Display / Taskbar Properties | Background, Screen Saver, Appearance, **Plus!** (change the desktop icons, show window contents while dragging, smooth fonts, all-color icons, stretch the wallpaper, your own Start menu banner) and **Settings** (color palette, the *Desktop area* slider that changes the screen size and asks "keep this setting?", font size). And taskbar options |
 | Open / Save As | Every Retro95 program uses the 1995 boxes: "Look in" with the folder chain, Up One Level, Create New Folder, List and Details, "Files of type" |
@@ -136,6 +145,10 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 <p>
 <img src="docs/themes.png" width="49%" alt="Desktop Themes">
 <img src="docs/pointers.png" width="41%" alt="Mouse Properties: pixel-art pointers">
+</p>
+<p>
+<img src="docs/theme-xp.png" width="49%" alt="The Windows XP Style theme">
+<img src="docs/theme-7.png" width="49%" alt="The Windows 7 Style theme">
 </p>
 <p>
 <img src="docs/mplayer.png" width="49%" alt="Media Player">
