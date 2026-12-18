@@ -28,7 +28,56 @@ namespace Retro95
         float volLevel; bool volMuted, volKnown; int volBand = -3;
         bool autoHidden;
 
-        class Task { public IntPtr Hwnd; public string Title; public Rectangle Bounds; }
+        class Task { public IntPtr Hwnd; public string Title; public Rectangle Bounds; public string Group; }
+        /// <summary>A button on the taskbar: one window, or a program's windows stacked together.</summary>
+        class TaskButton
+        {
+            public List<Task> Members = new List<Task>(); public Rectangle Bounds; public string Title;
+            public bool Stack { get { return Members.Count > 1; } }
+            public bool Has(IntPtr h) { foreach (var t in Members) if (t.Hwnd == h) return true; return false; }
+        }
+        readonly List<TaskButton> buttons = new List<TaskButton>();
+
+        /// <summary>For screenshots and tests: pretend these windows are open ("title|group").</summary>
+        internal void FakeTasks(params string[] items)
+        {
+            timer.Stop();
+            tasks.Clear();
+            for (int i = 0; i < items.Length; i++)
+            {
+                var p = items[i].Split('|');
+                tasks.Add(new Task { Hwnd = (IntPtr)(1000 + i), Title = p[0], Group = p.Length > 1 ? p[1] : "g" + i });
+            }
+            MakeButtons(); Layout2(); Invalidate();
+        }
+        internal int ButtonCount { get { return buttons.Count; } }
+        readonly Dictionary<IntPtr, string> groupCache = new Dictionary<IntPtr, string>();
+
+        /// <summary>Builds the buttons from the windows: a program with 2 or more windows gets one stacked button,
+        /// where its first window was.</summary>
+        void MakeButtons()
+        {
+            buttons.Clear();
+            bool stack = TaskGroups.On;
+            var byGroup = new Dictionary<string, TaskButton>();
+            foreach (var t in tasks)
+            {
+                if (t.Group == null)
+                {
+                    string g;
+                    if (!groupCache.TryGetValue(t.Hwnd, out g)) { g = TaskGroups.Key(t.Hwnd) ?? ("hwnd:" + t.Hwnd); groupCache[t.Hwnd] = g; }
+                    t.Group = g;
+                }
+                TaskButton b;
+                if (stack && byGroup.TryGetValue(t.Group, out b)) { b.Members.Add(t); continue; }
+                b = new TaskButton();
+                b.Members.Add(t);
+                byGroup[t.Group] = b;
+                buttons.Add(b);
+            }
+            foreach (var b in buttons)
+                b.Title = b.Stack ? TaskGroups.Name(b.Members[0].Group, b.Members.ConvertAll(m => m.Title ?? "")) : b.Members[0].Title;
+        }
 
         /// <summary>How many rows of window buttons (drag the taskbar's top edge, like 1995): 1 to 4.</summary>
         public int Rows { get { return Math.Max(1, Math.Min(4, Prefs.Get("TaskbarRows", 1))); } }
@@ -147,7 +196,7 @@ namespace Retro95
             }
             catch { }
         }
-        public void Reload() { iconCache.Clear(); SetAppBarPos(); Layout2(); Invalidate(); }
+        public void Reload() { iconCache.Clear(); MakeButtons(); SetAppBarPos(); Layout2(); Invalidate(); }
 
         /// <summary>True if this window has a button on the taskbar.</summary>
         public bool HasTask(IntPtr h) { foreach (var t in tasks) if (t.Hwnd == h) return true; return false; }
@@ -198,6 +247,7 @@ namespace Retro95
                 if (title != t.Title) { t.Title = title; changed = true; }
             }
             foreach (var h in new List<IntPtr>(iconCache.Keys)) if (!set.Contains(h)) { iconCache.Remove(h); }
+            foreach (var h in new List<IntPtr>(groupCache.Keys)) if (!set.Contains(h)) { groupCache.Remove(h); }
             tasks.Clear(); tasks.AddRange(next);
             if (fg != lastForeground) { lastForeground = fg; changed = true; }
 
@@ -213,7 +263,7 @@ namespace Retro95
 
             if (Prefs.Get("AutoHide", false)) AutoHideStep();
             else KeepInPlace();
-            if (changed) { Layout2(); Invalidate(); }
+            if (changed) { MakeButtons(); Layout2(); Invalidate(); }
         }
 
         int keepTick, fixes;
@@ -281,7 +331,7 @@ namespace Retro95
             int step = Look.P(20);
             // the background programs' icons, as many as fit in a third of the bar
             shownIcons.Clear();
-            var tray = shell.Tray;
+            var tray = shell != null ? shell.Tray : null;
             if (tray != null)
                 foreach (var ic in tray.Icons) if (!ic.Hidden && ic.Image != null) shownIcons.Add(ic);
             int fixedW = clockW + Look.P(6) + (peek ? Look.P(14) : 0) + step * (1 + (controls ? 1 : 0) + (battery ? 1 : 0));
@@ -300,13 +350,16 @@ namespace Retro95
             clockRect = new Rectangle(trayRect.Right - clockW, trayRect.Y, clockW - Look.P(2), top);
             int x0 = startRect.Right + Look.P(4), x1 = trayRect.X - Look.P(4);
             int rows = Math.Max(1, (h - Look.P(4)) / RowH);
-            int n = Math.Max(1, tasks.Count);
+            int n = Math.Max(1, buttons.Count);
             int perRow = Math.Max(1, (n + rows - 1) / rows);
             int w = Math.Min(Look.P(160), (x1 - x0) / perRow - Look.P(3));
             w = Math.Max(Look.P(24), w);
             int bh = rows == 1 ? h - Look.P(6) : Look.P(22);
-            for (int i = 0; i < tasks.Count; i++)
-                tasks[i].Bounds = new Rectangle(x0 + (i % perRow) * (w + Look.P(3)), Look.P(4) + (i / perRow) * RowH, w, bh);
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                buttons[i].Bounds = new Rectangle(x0 + (i % perRow) * (w + Look.P(3)), Look.P(4) + (i / perRow) * RowH, w, bh);
+                foreach (var t in buttons[i].Members) t.Bounds = buttons[i].Bounds;
+            }
         }
 
         protected override void OnResize(EventArgs e) { base.OnResize(e); Layout2(); Invalidate(); }
@@ -332,10 +385,10 @@ namespace Retro95
 
             // window buttons
             var fg = lastForeground;
-            for (int i = 0; i < tasks.Count; i++)
+            for (int i = 0; i < buttons.Count; i++)
             {
-                var t = tasks[i]; var r = t.Bounds;
-                bool on = t.Hwnd == fg || pressedTask == i;
+                var bt = buttons[i]; var t = bt.Members[0]; var r = bt.Bounds;
+                bool on = bt.Has(fg) || pressedTask == i;
                 if (on)
                 {
                     using (var d = Look.Dither(Look.White, Look.Face)) g.FillRectangle(d, Rectangle.Inflate(r, -2 * s, -2 * s));
@@ -349,8 +402,19 @@ namespace Retro95
                 if (ic != null) { g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(ic, ir); }
                 else g.DrawImage(Icons.Get("app", false), ir);
                 var tr = new Rectangle(ir.Right + Look.P(3), r.Y + oo, r.Right - ir.Right - Look.P(6), r.Height);
+                if (bt.Stack)
+                {
+                    // the number of windows on the icon's corner, and a small arrow at the right: click for the list
+                    string count = bt.Members.Count.ToString();
+                    var cs = Text95.Measure(count, Look.UI);
+                    var badge = new Rectangle(ir.Right - Look.P(4), ir.Bottom - cs.Height + Look.P(2), cs.Width + Look.P(3), cs.Height - Look.P(1));
+                    using (var bb = new SolidBrush(Look.Navy)) g.FillRectangle(bb, badge);
+                    Look.Text(g, count, Look.UI, Color.White, badge, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    tr.X = badge.Right + Look.P(3); tr.Width = r.Right - tr.X - Look.P(14);
+                    Look.Arrow(g, Color.Black, r.Right - Look.P(8) + oo, r.Y + r.Height / 2 + oo, 3, 'd');
+                }
                 if (tr.Width > Look.P(8))
-                    Look.Text(g, t.Title, on ? Look.Bold : Look.UI, Color.Black, tr, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+                    Look.Text(g, bt.Title, on ? Look.Bold : Look.UI, Color.Black, tr, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             }
 
             // tray
@@ -367,7 +431,7 @@ namespace Retro95
             Look.Text(g, clockText, Look.UI, Color.Black, clockRect, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
 
-        int TaskAt(Point p) { for (int i = 0; i < tasks.Count; i++) if (tasks[i].Bounds.Contains(p)) return i; return -1; }
+        int TaskAt(Point p) { for (int i = 0; i < buttons.Count; i++) if (buttons[i].Bounds.Contains(p)) return i; return -1; }
         TrayIcon TrayAt(Point p)
         {
             foreach (var ic in shownIcons) if (Rectangle.Inflate(ic.Bounds, Look.P(2), Look.P(3)).Contains(p)) return ic;
@@ -411,7 +475,8 @@ namespace Retro95
             if (ti != null) { tip.SetToolTip(this, ti.Tip); return; }
             if (key == -12) { tip.SetToolTip(this, HasBattery ? string.Format("{0}% battery - click for Wi-Fi, Bluetooth and more", (int)Math.Round(SystemInformation.PowerStatus.BatteryLifePercent * 100)) : "Wi-Fi, Bluetooth and more"); return; }
             if (key == -13) { float v; bool m; tip.SetToolTip(this, Audio.Get(out v, out m) ? (m ? "Volume: muted" : "Volume: " + (int)Math.Round(v * 100) + "%") : "Volume"); return; }
-            if (i >= 0 && Text95.Measure(tasks[i].Title, Look.Bold).Width > tasks[i].Bounds.Width - Look.P(26)) tip.SetToolTip(this, tasks[i].Title);
+            if (i >= 0 && buttons[i].Stack) tip.SetToolTip(this, buttons[i].Title + " (" + buttons[i].Members.Count + " windows)");
+            else if (i >= 0 && Text95.Measure(buttons[i].Title ?? "", Look.Bold).Width > buttons[i].Bounds.Width - Look.P(26)) tip.SetToolTip(this, buttons[i].Title);
             else if (key == -10) tip.SetToolTip(this, DateTime.Now.ToString("dddd, MMMM d, yyyy"));
             else if (peekRect.Contains(e.Location)) { hoverTip = -11; tip.SetToolTip(this, "Show the Windows 11 tray (Wi-Fi, battery, hidden icons)"); }
             else tip.SetToolTip(this, "");
@@ -448,8 +513,8 @@ namespace Retro95
             if (e.Button == MouseButtons.Left && ControlAt(e.Location)) { VolumePopup.CloseIt(); ControlCenter.Toggle(this); return; }
             int i = TaskAt(e.Location);
             int was = pressedTask; pressedTask = -1; Invalidate();
-            if (e.Button == MouseButtons.Left && i >= 0 && i == was) ClickTask(tasks[i]);
-            else if (e.Button == MouseButtons.Right && i >= 0) TaskMenu(tasks[i], PointToScreen(e.Location));
+            if (e.Button == MouseButtons.Left && i >= 0 && i == was) { if (buttons[i].Stack) StackMenu(buttons[i], false); else ClickTask(buttons[i].Members[0]); }
+            else if (e.Button == MouseButtons.Right && i >= 0) { if (buttons[i].Stack) StackMenu(buttons[i], true); else TaskMenu(buttons[i].Members[0], PointToScreen(e.Location)); }
             else if (e.Button == MouseButtons.Right && startRect.Contains(e.Location)) StartButtonMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Right && i < 0) BarMenu(PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && peekRect.Contains(e.Location)) shell.PeekWindowsTaskbar();
@@ -472,6 +537,31 @@ namespace Retro95
             else Native.Activate(h);
             timer.Stop(); timer.Start();
             BeginInvoke((MethodInvoker)Refresh2);
+        }
+
+        /// <summary>A stacked button's list: each window (click to switch to it); the right button adds
+        /// Restore All, Minimize All and Close Group.</summary>
+        void StackMenu(TaskButton b, bool withCommands)
+        {
+            var m = new ContextMenuStrip { Renderer = Look.Renderer, Font = Look.UI, ShowImageMargin = true, ShowCheckMargin = false };
+            var fg = Native.IsWindows ? Native.GetForegroundWindow() : IntPtr.Zero;
+            foreach (var t in b.Members)
+            {
+                var h = t.Hwnd;
+                var it = new ToolStripMenuItem(string.IsNullOrEmpty(t.Title) ? "(untitled)" : t.Title, TaskIcon(h), delegate { if (!Native.IsWindow(h)) return; Native.Activate(h); BeginInvoke((MethodInvoker)Refresh2); });
+                it.ImageScaling = ToolStripItemImageScaling.None;
+                if (h == fg) it.Font = Look.Bold;
+                m.Items.Add(it);
+            }
+            if (withCommands)
+            {
+                m.Items.Add(new ToolStripSeparator());
+                m.Items.Add(new ToolStripMenuItem("&Restore All", null, delegate { foreach (var t in b.Members) Native.ShowWindowAsync(t.Hwnd, Native.SW_RESTORE); }));
+                m.Items.Add(new ToolStripMenuItem("Mi&nimize All", null, delegate { foreach (var t in b.Members) Native.ShowWindowAsync(t.Hwnd, Native.SW_MINIMIZE); }));
+                m.Items.Add(new ToolStripSeparator());
+                m.Items.Add(new ToolStripMenuItem("&Close Group", null, delegate { foreach (var t in b.Members) Native.PostMessage(t.Hwnd, Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }) { Font = Look.Bold });
+            }
+            ShowMenu(m, PointToScreen(new Point(b.Bounds.X, b.Bounds.Y)));
         }
 
         void TaskMenu(Task t, Point at)

@@ -83,6 +83,8 @@ namespace Retro95
             base.OnHandleCreated(e);
             Native.SquareCorners(Handle);
             UpdateMaxBounds();
+            // which Retro95 program this window belongs to, so the taskbar can stack its windows together
+            TaskGroups.Mark(Handle, Program.AppName ?? GetType().Name);
         }
         protected override void OnLocationChanged(EventArgs e) { base.OnLocationChanged(e); if (WindowState == FormWindowState.Normal) UpdateMaxBounds(); }
 

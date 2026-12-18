@@ -29,10 +29,17 @@ namespace Retro95Setup
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
+        /// <summary>The screen's scale (1 at 100%, 2 at 200%). Every size in Setup is multiplied by it.</summary>
+        public static float K = 1f;
+        public static int P(int v) { return (int)Math.Round(v * K); }
+
         [STAThread]
         static int Main(string[] args)
         {
             try { SetProcessDPIAware(); } catch { }
+            try { using (var g = Graphics.FromHwnd(IntPtr.Zero)) K = Math.Max(1f, g.DpiX / 96f); } catch { }
+            float forced;
+            if (float.TryParse(Environment.GetEnvironmentVariable("RETRO95_SCALE") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out forced) && forced >= 1) K = forced;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             bool uninstall = false, quiet = false;
@@ -43,7 +50,14 @@ namespace Retro95Setup
                 if (x == "quiet" || x == "s" || x == "silent") quiet = true;
             }
             if (uninstall) return Uninstaller.Run(quiet);
-            Application.Run(new Wizard());
+            var wizard = new Wizard();
+            var back = new Backdrop();
+            back.Show();
+            wizard.Owner = back;
+            // minimizing Setup takes the backdrop with it
+            wizard.Resize += delegate { back.WindowState = wizard.WindowState == FormWindowState.Minimized ? FormWindowState.Minimized : FormWindowState.Normal; if (back.WindowState == FormWindowState.Normal) back.Bounds = Screen.FromControl(wizard).Bounds; };
+            wizard.FormClosed += delegate { back.Close(); };
+            Application.Run(wizard);
             return 0;
         }
 
@@ -147,9 +161,53 @@ namespace Retro95Setup
         }
     }
 
+    /// <summary>The 1995 setup backdrop: the whole screen fading from blue to black in bands, with the
+    /// program's name in big white letters at the top left.</summary>
+    internal class Backdrop : Form
+    {
+        public Backdrop()
+        {
+            Text = "Retro95 Setup";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = Screen.PrimaryScreen.Bounds;
+            ShowInTaskbar = false;
+            BackColor = Color.Black;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var r = ClientRectangle;
+            // 64 bands from bright blue to black, like 256-color setup screens
+            const int bands = 64;
+            for (int i = 0; i < bands; i++)
+            {
+                int y0 = r.Height * i / bands, y1 = r.Height * (i + 1) / bands;
+                int blue = 255 - 255 * i / bands;
+                using (var b = new SolidBrush(Color.FromArgb(0, 0, blue))) g.FillRectangle(b, 0, y0, r.Width, y1 - y0);
+            }
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            float k = Program.K;
+            using (var big = new Font("Times New Roman", 40f, FontStyle.Bold | FontStyle.Italic))
+            using (var small = new Font("Times New Roman", 14f, FontStyle.Italic))
+            {
+                float x = 24 * k, y = 16 * k;
+                g.DrawString("Retro95 Setup", big, Brushes.Black, x + 4 * k, y + 4 * k);
+                g.DrawString("Retro95 Setup", big, Brushes.White, x, y);
+                float y2 = y + big.GetHeight(g) + 2 * k;
+                g.DrawString("The 1995 desktop for Windows 11", small, Brushes.Black, x + 2 * k, y2 + 2 * k);
+                g.DrawString("The 1995 desktop for Windows 11", small, Brushes.White, x, y2);
+            }
+        }
+    }
+
     /// <summary>The install wizard: Welcome, Options, Installing (progress bar), Finished.</summary>
     internal class Wizard : Form
     {
+        static int P(int v) { return Program.P(v); }
         readonly Panel banner, body;
         readonly Button back, next, cancel;
         int page;
@@ -174,26 +232,25 @@ namespace Retro95Setup
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96f, 96f);
-            ClientSize = new Size(560, 380);
+            AutoScaleMode = AutoScaleMode.None;     // sizes are scaled by hand (P), so pages added later fit too
+            ClientSize = new Size(P(560), P(380));
             var ic = Program.AppIcon;
             if (ic != null) Icon = ic;
 
-            banner = new Panel { Dock = DockStyle.Left, Width = 170 };
+            banner = new Panel { Dock = DockStyle.Left, Width = P(170) };
             banner.Paint += PaintBanner;
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Size = new Size(560, 52) };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Size = new Size(P(560), P(52)) };
             bottom.Paint += (s, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, bottom.Width, 0);
-            back = new Button { Text = "< &Back", Size = new Size(88, 28), Location = new Point(560 - 3 * 96 - 8, 12), Anchor = AnchorStyles.Top | AnchorStyles.Right };
-            next = new Button { Text = "&Next >", Size = new Size(88, 28), Location = new Point(560 - 2 * 96 - 8, 12), Anchor = AnchorStyles.Top | AnchorStyles.Right };
-            cancel = new Button { Text = "Cancel", Size = new Size(88, 28), Location = new Point(560 - 96 - 4, 12), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            back = new Button { Text = "< &Back", Size = new Size(P(88), P(28)), Location = new Point(P(560 - 3 * 96 - 8), P(12)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            next = new Button { Text = "&Next >", Size = new Size(P(88), P(28)), Location = new Point(P(560 - 2 * 96 - 8), P(12)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            cancel = new Button { Text = "Cancel", Size = new Size(P(88), P(28)), Location = new Point(P(560 - 96 - 4), P(12)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             back.Click += delegate { GoTo(page - 1); };
             next.Click += delegate { Next(); };
             cancel.Click += delegate { Close(); };
             bottom.Controls.AddRange(new Control[] { back, next, cancel });
 
-            body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 8), BackColor = SystemColors.Window };
+            body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(P(24), P(20), P(24), P(8)), BackColor = SystemColors.Window };
             Controls.Add(body);
             Controls.Add(banner);
             Controls.Add(bottom);
@@ -216,7 +273,7 @@ namespace Retro95Setup
             {
                 g.InterpolationMode = InterpolationMode.NearestNeighbor;
                 g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.DrawImage(logo, new Rectangle((r.Width - sz) / 2, 40, sz, sz));
+                g.DrawImage(logo, new Rectangle((r.Width - sz) / 2, P(40), sz, sz));
             }
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using (var f = new Font("Arial", 20f, FontStyle.Bold))
@@ -225,22 +282,22 @@ namespace Retro95Setup
                 var fmt = StringFormat.GenericTypographic;
                 var w1 = g.MeasureString("Retro", f, 1000, fmt);
                 var w2 = g.MeasureString("95", thin, 1000, fmt);
-                float x = (r.Width - w1.Width - w2.Width - 2) / 2f, y = 40 + sz + 16;
+                float x = (r.Width - w1.Width - w2.Width - 2) / 2f, y = P(40) + sz + P(16);
                 g.DrawString("Retro", f, Brushes.White, x, y, fmt);
                 using (var b = new SolidBrush(Color.FromArgb(192, 192, 192))) g.DrawString("95", thin, b, x + w1.Width + 2, y, fmt);
             }
             using (var f = new Font("Segoe UI", 8.5f))
             using (var b = new SolidBrush(Color.FromArgb(200, 255, 255, 255)))
-                g.DrawString("Version " + Program.Version, f, b, new RectangleF(0, r.Height - 30, r.Width, 20), new StringFormat { Alignment = StringAlignment.Center });
+                g.DrawString("Version " + Program.Version, f, b, new RectangleF(0, r.Height - P(30), r.Width, P(20)), new StringFormat { Alignment = StringAlignment.Center });
         }
 
         Label Heading(string text)
         {
-            return new Label { Text = text, Font = new Font("Segoe UI", 13f, FontStyle.Bold), AutoSize = true, Location = new Point(24, 20) };
+            return new Label { Text = text, Font = new Font("Segoe UI", 13f, FontStyle.Bold), AutoSize = true, Location = new Point(P(24), P(20)) };
         }
         Label Para(string text, int y, int h)
         {
-            return new Label { Text = text, Location = new Point(24, y), Size = new Size(body.ClientSize.Width - 48, h) };
+            return new Label { Text = text, Location = new Point(P(24), P(y)), Size = new Size(body.ClientSize.Width - P(48), P(h)) };
         }
 
         void GoTo(int p)
@@ -257,7 +314,7 @@ namespace Retro95Setup
                     body.Controls.Add(Heading("Welcome to Retro95 Setup"));
                     body.Controls.Add(Para("This will install Retro95 on your computer.\n\n" +
                         "Retro95 gives Windows 11 the look of 1995: a grey taskbar with a Start button, a classic desktop, " +
-                        "Windows Explorer, Notepad, Write, Paint, Calculator and Mines, with 1995 title bars on your other apps.\n\n" +
+                        "Windows Explorer, Notepad, WordPad, Paint, Calculator, Media Player and more, with 1995 title bars on your other apps.\n\n" +
                         "Retro95 doesn't change any Windows files. To get the Windows 11 taskbar back at any time, choose " +
                         "Start > Shut Down > Return to Windows 11.\n\n" +
                         "Click Next to continue.", 64, 220));
@@ -266,16 +323,16 @@ namespace Retro95Setup
                     next.Text = "&Install";
                     body.Controls.Add(Heading("Choose where to install"));
                     body.Controls.Add(Para("Setup will put Retro95 in this folder. To use a different one, click Browse.", 60, 36));
-                    folderBox = new TextBox { Text = folderBox != null ? folderBox.Text : (Program.InstalledFolder ?? Program.DefaultFolder), Location = new Point(24, 100), Width = body.ClientSize.Width - 48 - 96 };
-                    var browse = new Button { Text = "B&rowse...", Location = new Point(folderBox.Right + 8, 98), Size = new Size(88, 26) };
+                    folderBox = new TextBox { Text = folderBox != null ? folderBox.Text : (Program.InstalledFolder ?? Program.DefaultFolder), Location = new Point(P(24), P(100)), Width = body.ClientSize.Width - P(48 + 96) };
+                    var browse = new Button { Text = "B&rowse...", Location = new Point(folderBox.Right + P(8), P(98)), Size = new Size(P(88), P(26)) };
                     browse.Click += delegate
                     {
                         using (var d = new FolderBrowserDialog { Description = "Choose a folder for Retro95.", SelectedPath = folderBox.Text })
                             if (d.ShowDialog(this) == DialogResult.OK) folderBox.Text = Path.Combine(d.SelectedPath, d.SelectedPath.EndsWith("Retro95", StringComparison.OrdinalIgnoreCase) ? "" : "Retro95");
                     };
-                    desktopBox = new CheckBox { Text = "Put a Retro95 shortcut on the &desktop", Checked = desktopBox == null || desktopBox.Checked, Location = new Point(24, 148), AutoSize = true };
-                    startMenuBox = new CheckBox { Text = "Add Retro95 to the &Start menu", Checked = startMenuBox == null || startMenuBox.Checked, Location = new Point(24, 174), AutoSize = true };
-                    autoStartBox = new CheckBox { Text = "Start Retro95 &automatically when I sign in to Windows", Checked = autoStartBox != null && autoStartBox.Checked, Location = new Point(24, 200), AutoSize = true };
+                    desktopBox = new CheckBox { Text = "Put a Retro95 shortcut on the &desktop", Checked = desktopBox == null || desktopBox.Checked, Location = new Point(P(24), P(148)), AutoSize = true };
+                    startMenuBox = new CheckBox { Text = "Add Retro95 to the &Start menu", Checked = startMenuBox == null || startMenuBox.Checked, Location = new Point(P(24), P(174)), AutoSize = true };
+                    autoStartBox = new CheckBox { Text = "Start Retro95 &automatically when I sign in to Windows", Checked = autoStartBox != null && autoStartBox.Checked, Location = new Point(P(24), P(200)), AutoSize = true };
                     body.Controls.AddRange(new Control[] { folderBox, browse, desktopBox, startMenuBox, autoStartBox });
                     body.Controls.Add(Para("Space needed: about 1 MB. No administrator rights are needed.", 240, 40));
                     break;
@@ -283,8 +340,8 @@ namespace Retro95Setup
                     back.Enabled = false; next.Enabled = false; cancel.Enabled = false;
                     body.Controls.Add(Heading("Installing Retro95"));
                     status = Para("Getting ready...", 64, 20);
-                    bar = new ProgressBar { Location = new Point(24, 92), Size = new Size(body.ClientSize.Width - 48, 22), Minimum = 0, Maximum = 100, Style = ProgressBarStyle.Continuous };
-                    log = new ListBox { Location = new Point(24, 128), Size = new Size(body.ClientSize.Width - 48, 140), IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
+                    bar = new ProgressBar { Location = new Point(P(24), P(92)), Size = new Size(body.ClientSize.Width - P(48), P(22)), Minimum = 0, Maximum = 100, Style = ProgressBarStyle.Continuous };
+                    log = new ListBox { Location = new Point(P(24), P(128)), Size = new Size(body.ClientSize.Width - P(48), P(140)), IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
                     body.Controls.AddRange(new Control[] { status, bar, log });
                     StartInstall();
                     break;
@@ -298,7 +355,7 @@ namespace Retro95Setup
                             "Retro95 hides the Windows 11 taskbar while it runs. To get it back, choose Start > Shut Down > " +
                             "Return to Windows 11, or use \"Restore Windows Taskbar\" in the Start menu's Retro95 folder.\n\n" +
                             "To remove Retro95, go to Settings > Apps > Installed apps.", 64, 150));
-                        launchBox = new CheckBox { Text = "&Start Retro95 now", Checked = true, Location = new Point(24, 230), AutoSize = true };
+                        launchBox = new CheckBox { Text = "&Start Retro95 now", Checked = true, Location = new Point(P(24), P(230)), AutoSize = true };
                         body.Controls.Add(launchBox);
                     }
                     else
@@ -471,12 +528,12 @@ namespace Retro95Setup
                 f = new Form
                 {
                     Text = "Uninstall Retro95", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                    StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(420, 110), Font = new Font("Segoe UI", 9f),
-                    AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96f, 96f), ControlBox = false
+                    StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(Program.P(420), Program.P(110)), Font = new Font("Segoe UI", 9f),
+                    AutoScaleMode = AutoScaleMode.None, ControlBox = false
                 };
                 var ic = Program.AppIcon; if (ic != null) f.Icon = ic;
-                label = new Label { Text = "Removing Retro95...", Location = new Point(20, 20), AutoSize = true };
-                bar = new ProgressBar { Location = new Point(20, 50), Size = new Size(380, 22), Style = ProgressBarStyle.Continuous };
+                label = new Label { Text = "Removing Retro95...", Location = new Point(Program.P(20), Program.P(20)), AutoSize = true };
+                bar = new ProgressBar { Location = new Point(Program.P(20), Program.P(50)), Size = new Size(Program.P(380), Program.P(22)), Style = ProgressBarStyle.Continuous };
                 f.Controls.Add(label); f.Controls.Add(bar);
                 f.Show();
             }

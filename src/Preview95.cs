@@ -22,6 +22,32 @@ namespace Retro95
                 using (var b = Themes.Wallpaper(theme, 960, 600)) { if (b == null) return 1; b.Save(output, System.Drawing.Imaging.ImageFormat.Png); }
                 return 0;
             }
+            if (what == "era")
+            {
+                // a modern-looking icon (soft gradient, orange star) through the 1995 icon converter, 16 and 32 pixels
+                using (var src = new Bitmap(256, 256))
+                {
+                    using (var g = Graphics.FromImage(src))
+                    {
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        using (var bg = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 256, 256), Color.FromArgb(250, 249, 245), Color.FromArgb(225, 220, 205), 90f)) g.FillEllipse(bg, 8, 8, 240, 240);
+                        using (var o = new SolidBrush(Color.FromArgb(217, 119, 87)))
+                            for (int i = 0; i < 12; i++)
+                            {
+                                double a = i * Math.PI / 6;
+                                var pts = new[] { new PointF(128, 128), new PointF((float)(128 + 100 * Math.Cos(a - 0.12)), (float)(128 + 100 * Math.Sin(a - 0.12))), new PointF((float)(128 + 100 * Math.Cos(a + 0.12)), (float)(128 + 100 * Math.Sin(a + 0.12))) };
+                                g.FillPolygon(o, pts);
+                            }
+                    }
+                    using (var e16 = Icons.Era(src, 16)) using (var e32 = Icons.Era(src, 32))
+                    using (var outp = new Bitmap(e16.Width + e32.Width + 30, Math.Max(e16.Height, e32.Height) + 20))
+                    {
+                        using (var g = Graphics.FromImage(outp)) { g.Clear(Look.Face); g.DrawImage(e16, 10, 10); g.DrawImage(e32, e16.Width + 20, 10); }
+                        outp.Save(output, ImageFormat.Png);
+                    }
+                }
+                return 0;
+            }
             switch (what)
             {
                 case "shell":
@@ -50,6 +76,13 @@ namespace Retro95
                 case "snapshot": main = new SnapshotViewer(Environment.GetEnvironmentVariable("RETRO95_IMG")); break;
                 case "datetime": main = new DateTimeProperties(); break;
                 case "volume": main = new VolumeControl(); break;
+                case "stack":
+                    Prefs.Set("Welcomed", true); Prefs.Set("TourShown", true); Prefs.Set("Sound", false); Prefs.Set("WinKey", false);
+                    var sh3 = new Shell();
+                    main = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
+                    after = delegate { sh3.Bar.FakeTasks("Windows 95 shell for Windows 11 - Claude|claude", "Screenshot 2026-12-18 at 10.02 - Screenshot|Retro95:snapshot", "Screenshot 2026-12-18 at 10.05 - Screenshot|Retro95:snapshot", "Untitled - Notepad|Retro95:notepad"); };
+                    fullScreen = true;
+                    break;
                 case "logon":
                     var back = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Prefs.DesktopColor };
                     main = back; fullScreen = true;
@@ -94,6 +127,12 @@ namespace Retro95
                         Balloon95.Show(null, null, "Updates are ready", "Your device will restart outside of active hours. Click here to choose a time that suits you.", 1);
                         Balloon95.Show(null, null, "Low battery", "Your battery is running low (9% remaining). Plug in your PC.", 2);
                     };
+                    fullScreen = true;
+                    break;
+                case "volbar":
+                    var host3 = new Form { Size = new Size(10, 10), StartPosition = FormStartPosition.Manual, Location = new Point(-100, -100), ShowInTaskbar = false };
+                    main = host3;
+                    after = delegate { VolumeBar.Keep = true; VolumeBar.Show(0.63f, false); };
                     fullScreen = true;
                     break;
                 case "volpopup":

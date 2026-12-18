@@ -176,6 +176,7 @@ namespace Retro95
             var s = new Sheet("Sounds Properties", "sound");
             var ev = s.Tab("Sounds");
             ev.Check("&Play Retro95's sound effects", () => global::Retro95.Sounds.On, on => { Prefs.Set("SoundEffects", on); Shell.SignalReload(); });
+            ev.Check("Use the 1995 sounds that come with &Windows (ding, chord, chimes, tada)", () => global::Retro95.Sounds.UseWindowsSounds, on => Prefs.Set("WindowsSounds", on));
             ev.Note("Events (tick the ones that should make a sound):");
             var list = ev.List(170, "Event*60", "Sound*33");
             list.CheckBoxes = true;
@@ -183,7 +184,8 @@ namespace Retro95
             {
                 var it = new ListViewItem(e[1]) { Tag = e[0] };
                 bool own = File.Exists(Path.Combine(global::Retro95.Sounds.Folder, e[0] + ".wav"));
-                it.SubItems.Add(own ? e[0] + ".wav" : "Retro95");
+                string win = global::Retro95.Sounds.WindowsSound(e[0]);
+                it.SubItems.Add(own ? e[0] + ".wav" : win != null ? Path.GetFileName(win) : "Retro95");
                 it.Checked = e[0] == "start" ? Prefs.Get("Sound", true) && Prefs.Get("Snd_start", true) : Prefs.Get("Snd_" + e[0], e[2] == "1");
                 list.Items.Add(it);
             }

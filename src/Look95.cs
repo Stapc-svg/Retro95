@@ -347,7 +347,7 @@ namespace Retro95
             catch { }
         }
         public static string Get(string key, string def) { string v; return values.TryGetValue(key, out v) ? v : def; }
-        public static bool Get(string key, bool def) { string v; return values.TryGetValue(key, out v) ? v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) : def; }
+        public static bool Get(string key, bool def) { string v; return values.TryGetValue(key, out v) && v.Length > 0 ? v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) : def; }
         public static int Get(string key, int def) { string v; int n; return values.TryGetValue(key, out v) && int.TryParse(v, out n) ? n : def; }
         public static void Set(string key, string v) { Load(); values[key] = v ?? ""; Save(); }
         public static void Set(string key, bool v) { Set(key, v ? "1" : "0"); }

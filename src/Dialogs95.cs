@@ -372,7 +372,7 @@ namespace Retro95
             Action<string, string, bool, bool> add = (key, text, def, enabled) =>
             {
                 var cb = new CheckBox { Text = text, Font = Look.UI, Checked = key == null ? def : Prefs.Get(key, def), Enabled = enabled, Location = new Point(Look.P(12), y), AutoSize = true };
-                page.Controls.Add(cb); y += Look.P(21);
+                page.Controls.Add(cb); y += Look.P(18);
                 if (key != null) boxes.Add(new KeyValuePair<string, CheckBox>(key, cb));
             };
             add(null, "Always on &top", true, false);
@@ -387,11 +387,13 @@ namespace Retro95
             add("Gradient", "&Gradient title bars (the 1998 look)", false, true);
             add("ClassicAnimation", "1995 minimize and restore a&nimation", true, Native.IsWindows);
             add("OutlineDrag", "Move and size windows as an out&line, like 1995", true, Native.IsWindows);
-            add("RetroIcons", "&16-color 1995 icons for other programs", true, true);
+            add("RetroIcons", "&256-color 1995 icons for other programs", true, true);
             add("TrayIcons", "Show background programs' i&cons next to the clock", true, Native.IsWindows);
             add("ClassicBalloons", "Show their messages as 1995 &pop-ups", true, Native.IsWindows);
             add("ClassicScreenshot", "Print Screen and Windows+Shift+S open the 1995 S&creenshot", true, Native.IsWindows);
             add("ClassicAltTab", "Alt+Tab shows the 1995 &window switcher", true, Native.IsWindows);
+            add("ClassicVolumeBar", "The volume keys show the 1995 &volume bar", true, Native.IsWindows);
+            add("GroupButtons", "Stack a program's windows into one taskbar &button", true, true);
             add("ClassicSystemApps", "Open Windows' Notepad, Paint, Task Manager... as the 1995 &ones", true, Native.IsWindows);
             add("DeveloperMode", "De&veloper mode: open folders in the regular Windows Explorer", false, Native.IsWindows);
             var startup = new CheckBox { Text = "Start Retro95 when I sign &in to Windows", Font = Look.UI, Checked = AutoStart, Location = new Point(Look.P(12), y), AutoSize = true };

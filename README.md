@@ -80,9 +80,12 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 - Resize Retro95's windows by any edge or corner, or by the striped size grip in the bottom-right corner of the
   status bar. The window menu (click the icon in the title bar, or Alt+Space) has *Move* and *Size* like 1995:
   pick one, then use the arrow keys or the mouse and press Enter
-- Other programs' icons are drawn the 1995 way: 16 colors, hard edges and big square pixels, in the taskbar,
-  Start menu, desktop, Explorer, Alt+Tab and title bars. Turn it off in *Taskbar Properties*
-  ("16-color 1995 icons for other programs")
+- Other programs' icons are drawn the 1995 way: a few flat colors from the 256-color palette, hard edges and
+  big square pixels, in the taskbar, Start menu, desktop, Explorer, Alt+Tab and title bars. Colors stay true
+  (an orange icon stays orange). Turn it off in *Taskbar Properties* ("256-color 1995 icons for other programs")
+- A program's windows stack into one taskbar button, like two screenshots in one "Screenshot" button with a
+  number on it. Click it for a list of the windows; right-click it to restore, minimize or close them all.
+  Turn it off in *Taskbar Properties* ("Stack a program's windows into one taskbar button")
 - **Desktop Themes**, like the 1995 Plus! pack (*Control Panel → Desktop Themes* or *Start → Settings*):
   Retro95 Standard, Deep Space, Under the Sea, Desert Sunset, Pixel Forest, Arcade and Rainy Day. Each theme
   changes the wallpaper, the window and title bar colors, the sound style and the mouse pointers together;
@@ -90,10 +93,13 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 - Pixel-art mouse pointers (*Control Panel → Mouse → Pointers → Scheme: Retro95 Pixel*): 14 pointers drawn the
   1995 way (arrow, hourglass, text, resize, hand, help…) in 5 sizes with square pixels, so they stay sharp at
   any screen scale. Pick their color too. Windows gets its own pointers back when Retro95 quits
-- Sound effects, all made by Retro95 itself (no recordings are included): a start-up tune, a "ding" when you
-  change the volume (with the volume keys, the speaker pop-up or Volume Control), error and question sounds,
-  and swishes for minimize, maximize and restore. Turn each one on or off in *Control Panel → Sounds*, or put
-  your own `.wav` files in `%APPDATA%\Retro95\Sounds`
+- Sounds: Windows 11 still has the 1995 sounds in `C:\Windows\Media` (ding, chord, chimes, tada, recycle),
+  so Retro95 plays those for the volume "ding", errors, questions, the Recycle Bin and log off. Retro95 itself
+  includes no recordings: the start-up tune and anything Windows doesn't have are made by Retro95's own code.
+  Minimize, maximize and restore are silent unless you turn them on. Set each sound in
+  *Control Panel → Sounds*, or put your own `.wav` files in `%APPDATA%\Retro95\Sounds`
+- The volume keys on your keyboard show a 1995 volume bar above the taskbar (the speaker, navy blocks and
+  the number) instead of Windows 11's green one. Turn it off in *Taskbar Properties*
 - Click the speaker by the clock for the 1995 volume pop-up (the sloped slider and Mute); double-click it for
   Volume Control: a column for the speakers and one for every program playing sound, each with Balance, Volume
   (with tick marks) and Mute, a level meter, and the sound card's name in the status bar
@@ -184,7 +190,8 @@ icons can be changed the same way (*Plus! → Change Icon...*).
 
 ## Download
 
-Download **[`dist/Retro95-Setup.exe`](dist/Retro95-Setup.exe)** and double-click it. The setup wizard
+Download **[`dist/Retro95-Setup.exe`](dist/Retro95-Setup.exe)** and double-click it. Like the 1995 setup,
+it fills the screen with a blue backdrop, and the wizard (sized right at 100%, 150% and 200% screen scale)
 lets you choose a folder, adds Start menu and desktop shortcuts, and shows its progress. It installs
 for your user only, so it doesn't need administrator rights. Remove Retro95 in **Settings → Apps →
 Installed apps**, or with *Uninstall Retro95* in the Start menu. The uninstaller brings the Windows 11
@@ -242,6 +249,9 @@ Settings are stored in `%APPDATA%\Retro95\settings.ini`.
 - Wi-Fi and Bluetooth switches use the same Windows radio controls as Windows 11's quick settings, so
   they need no administrator rights. Brightness works for laptop screens (not most external monitors).
 - Retro95's built-in icons are original pixel art drawn for this project. They're used wherever you haven't added the Windows 95 ones.
+- Retro95 doesn't download Microsoft's Windows 95 icons or sounds from the internet: they belong to Microsoft,
+  and sharing them isn't allowed. Instead it uses what's already on your PC (the sounds in `C:\Windows\Media`),
+  and you can add icons you have yourself with *Taskbar Properties → Classic Look → Import Icon Pack*.
 - Under Mono on Linux the apps (Explorer, Paint, Write and the others) run, but the shell parts that
   need Windows (taskbar replacement and the keyboard hook) are switched off.
 

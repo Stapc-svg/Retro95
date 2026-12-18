@@ -21,9 +21,9 @@ namespace Retro95
             new[] { "asterisk", "Information (asterisk)", "1" },
             new[] { "question", "Question", "1" },
             new[] { "recycle", "Empty Recycle Bin", "1" },
-            new[] { "minimize", "Minimize", "1" },
-            new[] { "maximize", "Maximize", "1" },
-            new[] { "restore", "Restore", "1" },
+            new[] { "minimize", "Minimize", "0" },
+            new[] { "maximize", "Maximize", "0" },
+            new[] { "restore", "Restore", "0" },
             new[] { "open", "Open program", "0" },
             new[] { "close", "Close program", "0" },
             new[] { "menu", "Menu popup", "0" },
@@ -73,6 +73,8 @@ namespace Retro95
                     byte[] wav = null;
                     string own = Path.Combine(Folder, ev + ".wav");
                     if (File.Exists(own)) wav = File.ReadAllBytes(own);
+                    string win = (style ?? Style) == "classic" ? WindowsSound(ev) : null;
+                    if (wav == null && win != null) try { wav = File.ReadAllBytes(win); } catch { }
                     if (wav == null) wav = Make(ev, style ?? Style);
                     if (wav == null) return;
                     using (var ms = new MemoryStream(wav))
@@ -84,6 +86,26 @@ namespace Retro95
         }
 
         const int Rate = 22050;
+
+        /// <summary>The 1995 sounds that Windows 11 still has in C:\Windows\Media (ding.wav, chord.wav, chimes.wav,
+        /// tada.wav, recycle.wav), used by the Standard sound style. Off: Retro95's own made-up sounds.</summary>
+        public static bool UseWindowsSounds { get { return Prefs.Get("WindowsSounds", true); } }
+        static readonly string[][] windowsFiles =
+        {
+            new[] { "ding", "ding.wav" }, new[] { "chord", "chord.wav" }, new[] { "asterisk", "chimes.wav" },
+            new[] { "question", "chimes.wav" }, new[] { "recycle", "recycle.wav" }, new[] { "exit", "tada.wav" },
+        };
+        public static string WindowsSound(string ev)
+        {
+            if (!UseWindowsSounds || !Native.IsWindows) return null;
+            foreach (var f in windowsFiles)
+                if (f[0] == ev)
+                {
+                    string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", f[1]);
+                    return File.Exists(p) ? p : null;
+                }
+            return null;
+        }
 
         static byte[] Make(string ev, string style)
         {
@@ -225,16 +247,16 @@ namespace Retro95
                     }
                     return s;
                 case "minimize":
-                    s = new double[(int)(Rate * 0.25)];
-                    Sweep(s, 0, 1200, 400, 0.22, 0.45);
+                    s = new double[(int)(Rate * 0.6)];
+                    Bell(s, 0, 783.99, 9, 0.4); Bell(s, 0.07, 523.25, 8, 0.4);
                     return s;
                 case "maximize":
-                    s = new double[(int)(Rate * 0.25)];
-                    Sweep(s, 0, 400, 1200, 0.22, 0.45);
+                    s = new double[(int)(Rate * 0.6)];
+                    Bell(s, 0, 523.25, 9, 0.4); Bell(s, 0.07, 783.99, 8, 0.4);
                     return s;
                 case "restore":
-                    s = new double[(int)(Rate * 0.25)];
-                    Sweep(s, 0, 700, 900, 0.18, 0.4);
+                    s = new double[(int)(Rate * 0.5)];
+                    Bell(s, 0, 659.25, 9, 0.45);
                     return s;
                 case "open":
                     s = new double[(int)(Rate * 0.3)];

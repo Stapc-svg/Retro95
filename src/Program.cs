@@ -65,8 +65,12 @@ namespace Retro95
             return 0;
         }
 
+        /// <summary>The Retro95 program this process runs ("notepad", "paint"...), or null in the shell itself.</summary>
+        public static string AppName;
+
         static int RunApp(string name, string arg)
         {
+            AppName = name;
             Form f = null;
             arg = (arg ?? "").Trim().Trim('"');
             string n = name.ToLowerInvariant();
@@ -374,11 +378,12 @@ namespace Retro95
                 shotKeys = Prefs.Get("ClassicScreenshot", true);
                 sysKeys = SystemApps.On;
                 volKeys = Sounds.On;
+                volBar = VolumeBar.Wanted;
                 altTab = Prefs.Get("ClassicAltTab", true);
-                return winKey || shotKeys || sysKeys || volKeys || altTab;
+                return winKey || shotKeys || sysKeys || volKeys || volBar || altTab;
             }
         }
-        bool winKey = true, shotKeys = true, sysKeys = true, volKeys = true, altTab = true;
+        bool winKey = true, shotKeys = true, sysKeys = true, volKeys = true, volBar = true, altTab = true;
         bool switching;
 
         void InstallHook()
@@ -410,7 +415,15 @@ namespace Retro95
                 bool injected = (k.flags & 0x10) != 0;
                 bool ctrl = Native.GetAsyncKeyState(0x11) < 0, alt = Native.GetAsyncKeyState(0x12) < 0, shift = Native.GetAsyncKeyState(0x10) < 0;
                 bool winHeld = Native.GetAsyncKeyState(0x5B) < 0 || Native.GetAsyncKeyState(0x5C) < 0;
-                // the volume keys: Windows changes the volume, Retro95 rings the 1995 "ding" at the new level
+                // the volume keys: Retro95 changes the volume itself and shows its 1995 volume bar (so Windows 11's
+                // flyout stays away), then rings the "ding" at the new level when the key is let go
+                bool volKey = k.vkCode == 0xAD || k.vkCode == 0xAE || k.vkCode == 0xAF;
+                if (volKey && !injected && volBar)
+                {
+                    if (down) { int which = k.vkCode == 0xAF ? 1 : k.vkCode == 0xAE ? -1 : 0; invoker.BeginInvoke((MethodInvoker)delegate { VolumeBar.Key(which); }); }
+                    if (up && k.vkCode != 0xAD) invoker.BeginInvoke((MethodInvoker)Sounds.VolumeDing);
+                    return (IntPtr)1;
+                }
                 if (volKeys && up && (k.vkCode == 0xAE || k.vkCode == 0xAF)) Sounds.VolumeDing();
                 // Alt+Tab: the 1995 switcher (Shift+Tab goes back, Esc cancels, letting go of Alt switches)
                 if (!injected && altTab)

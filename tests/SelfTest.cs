@@ -223,18 +223,39 @@ namespace Retro95
                 using (var era = Icons.Era(src, 16))
                 {
                     Check(era.Width == 16 * Look.S, "era icon size");
-                    var vga = new HashSet<int>(new[] { 0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0xFF0000, 0x00FF00, 0xFFFF00, 0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF });
                     bool ok = true, some = false;
                     for (int y = 0; y < era.Height; y++) for (int x = 0; x < era.Width; x++)
                     {
                         var c = era.GetPixel(x, y);
                         if (c.A != 0 && c.A != 255) ok = false;
-                        if (c.A == 255) { some = true; if (!vga.Contains(c.ToArgb() & 0xFFFFFF)) ok = false; }
+                        if (c.A == 255) { some = true; if (!Icons.InPalette(c)) ok = false; }
                     }
-                    Check(ok && some, "era icon: 16 colors, hard edges");
+                    Check(ok && some, "era icon: 1995 palette, hard edges");
                 }
                 Prefs.Set("RetroIcons", oldEra);
             }
+
+            // stacked taskbar buttons: a program's windows share one button named after the program
+            Check(TaskGroups.Name("x", new List<string> { "Shot 1 - Screenshot", "Shot 2 - Screenshot" }) == "Screenshot", "stack name: common title end");
+            Check(TaskGroups.Name("Retro95:notepad", new List<string> { "a.txt", "b.txt" }) == "Notepad", "stack name: Retro95 program");
+            Check(TaskGroups.Name("pid:1", new List<string> { "First", "Second" }) == "First", "stack name: first title");
+            using (var bar = new Taskbar(null))
+            {
+                bool oldGroup = Prefs.Get("GroupButtons", true);
+                Prefs.Set("GroupButtons", true);
+                bar.FakeTasks("A - One|one", "B - Two|two", "C - Two|two", "D|four");
+                Check(bar.ButtonCount == 3, "stack: two windows of one program make one button");
+                Prefs.Set("GroupButtons", false);
+                bar.FakeTasks("A - One|one", "B - Two|two", "C - Two|two", "D|four");
+                Check(bar.ButtonCount == 4, "stack: off gives one button a window");
+                Prefs.Set("GroupButtons", oldGroup);
+            }
+
+            // the 1995 volume bar, and Windows' own 1995 sounds (only on Windows)
+            VolumeBar.Show(0.5f, false);
+            VolumeBar.Show(0.2f, true);
+            Check(true, "volume bar opens");
+            if (!Native.IsWindows) Check(Sounds.WindowsSound("ding") == null, "no Windows sounds off Windows");
 
             // pixel pointers: a real .cur file with 5 sizes and the hot spot where it belongs
             foreach (var n in PixelCursors.Names)

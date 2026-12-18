@@ -1343,10 +1343,20 @@ namespace Retro95
             Color.FromArgb(0, 0, 128), Color.FromArgb(128, 0, 128), Color.FromArgb(0, 128, 128), Color.FromArgb(192, 192, 192),
             Color.FromArgb(128, 128, 128), Color.FromArgb(255, 0, 0), Color.FromArgb(0, 255, 0), Color.FromArgb(255, 255, 0),
             Color.FromArgb(0, 0, 255), Color.FromArgb(255, 0, 255), Color.FromArgb(0, 255, 255), Color.FromArgb(255, 255, 255) };
-        static readonly int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        /// <summary>The 1995 256-color palette: the 20 Windows system colors and the 6x6x6 color cube. Modern icons
+        /// keep their colors in it (16 colors alone turn an orange logo into grey speckles).</summary>
+        static readonly Color[] palette = MakePalette();
+        static Color[] MakePalette()
+        {
+            var list = new List<Color>(vga);
+            list.AddRange(new[] { Color.FromArgb(192, 220, 192), Color.FromArgb(166, 202, 240), Color.FromArgb(255, 251, 240), Color.FromArgb(160, 160, 164) });
+            for (int r = 0; r < 6; r++) for (int g = 0; g < 6; g++) for (int b = 0; b < 6; b++) list.Add(Color.FromArgb(r * 51, g * 51, b * 51));
+            return list.ToArray();
+        }
+        public static bool InPalette(Color c) { foreach (var p in palette) if (p.R == c.R && p.G == c.G && p.B == c.B) return true; return false; }
 
-        /// <summary>Any app's icon made to fit in 1995: shrunk to 16 or 32 pixels, cut to the 16 VGA colors with
-        /// hard (on/off) transparency, then blown up with big square pixels for the screen scale.
+        /// <summary>Any app's icon made to fit in 1995: shrunk to 16 or 32 pixels, cut to the 1995 256-color palette
+        /// (flat colors, no dots) with hard (on/off) transparency, then blown up with big square pixels for the screen scale.
         /// With the setting off it's only resized smoothly.</summary>
         public static Bitmap Era(Image src, int logical)
         {
@@ -1359,33 +1369,112 @@ namespace Retro95
                 var data = small.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
                 var px = new int[logical * logical];
                 System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
-                for (int y = 0; y < logical; y++)
-                    for (int x = 0; x < logical; x++)
-                    {
-                        int i = y * logical + x, c = px[i];
-                        int a = (c >> 24) & 255;
-                        if (a < 128) { px[i] = 0; continue; }
-                        // colors that were blended with a soft edge are un-blended first, so edges don't go dark
-                        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-                        if (a < 255) { r = Math.Min(255, r * 255 / a); g = Math.Min(255, g * 255 / a); b = Math.Min(255, b * 255 / a); }
-                        int d = (bayer[(y & 3) * 4 + (x & 3)] - 8) * 3;   // a light ordered dither, like old paint programs
-                        px[i] = Nearest(r + d, g + d, b + d).ToArgb();
-                    }
+                // 1. hard transparency, and soft edges un-blended so they don't go dark
+                var opaque = new List<int>();
+                for (int i = 0; i < px.Length; i++)
+                {
+                    int c = px[i], a = (c >> 24) & 255;
+                    if (a < 128) { px[i] = 0; continue; }
+                    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                    if (a < 255) { r = Math.Min(255, r * 255 / a); g = Math.Min(255, g * 255 / a); b = Math.Min(255, b * 255 / a); }
+                    px[i] = (255 << 24) | (r << 16) | (g << 8) | b;
+                    opaque.Add(i);
+                }
+                // 2. a few main colors for this icon, like a hand-drawn 1995 icon (5 at 16 pixels, 7 at 32),
+                //    each snapped to the 1995 palette; every pixel takes its nearest main color
+                var main = MainColors(px, opaque, logical <= 16 ? 5 : 7);
+                foreach (int i in opaque)
+                {
+                    int c = px[i];
+                    px[i] = NearestOf(main, (c >> 16) & 255, (c >> 8) & 255, c & 255).ToArgb();
+                }
                 System.Runtime.InteropServices.Marshal.Copy(px, 0, data.Scan0, px.Length);
                 small.UnlockBits(data);
                 return Scale(small, size, true);
             }
         }
-        static Color Nearest(int r, int g, int b)
+        static Color Nearest(int r, int g, int b) { return NearestOf(palette, r, g, b); }
+
+        /// <summary>The closest color as the eye sees it (CIE94 color difference in Lab, which keeps the hue:
+        /// a pale orange stays orange instead of turning khaki).</summary>
+        static Color NearestOf(IList<Color> list, int r, int g, int b)
         {
-            Color best = vga[0]; int bd = int.MaxValue;
-            foreach (var c in vga)
+            double L, A, B; Lab(r, g, b, out L, out A, out B);
+            double C1 = Math.Sqrt(A * A + B * B);
+            Color best = list[0]; double bd = double.MaxValue;
+            foreach (var c in list)
             {
-                int dr = c.R - r, dg = c.G - g, db = c.B - b;
-                int dd = dr * dr * 3 + dg * dg * 4 + db * db * 2;
-                if (dd < bd) { bd = dd; best = c; }
+                double l2, a2, b2; LabOf(c, out l2, out a2, out b2);
+                double dL = L - l2, C2 = Math.Sqrt(a2 * a2 + b2 * b2), dC = C1 - C2;
+                double da = A - a2, db = B - b2;
+                double dH2 = Math.Max(0, da * da + db * db - dC * dC);
+                double sc = 1 + 0.045 * C1, sh = 1 + 0.015 * C1;
+                double d = dL * dL + (dC / sc) * (dC / sc) + dH2 / (sh * sh);
+                if (d < bd) { bd = d; best = c; }
             }
             return best;
+        }
+        static readonly Dictionary<int, double[]> labCache = new Dictionary<int, double[]>();
+        static void LabOf(Color c, out double L, out double A, out double B)
+        {
+            double[] v;
+            lock (labCache)
+                if (!labCache.TryGetValue(c.ToArgb(), out v)) { v = new double[3]; Lab(c.R, c.G, c.B, out v[0], out v[1], out v[2]); labCache[c.ToArgb()] = v; }
+            L = v[0]; A = v[1]; B = v[2];
+        }
+        static void Lab(int r, int g, int b, out double L, out double A, out double B)
+        {
+            Func<int, double> lin = v => { double x = v / 255.0; return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); };
+            double R = lin(r), G = lin(g), Bl = lin(b);
+            double X = (R * 0.4124 + G * 0.3576 + Bl * 0.1805) / 0.95047, Y = R * 0.2126 + G * 0.7152 + Bl * 0.0722, Z = (R * 0.0193 + G * 0.1192 + Bl * 0.9505) / 1.08883;
+            Func<double, double> f = t => t > 0.008856 ? Math.Pow(t, 1 / 3.0) : 7.787 * t + 16 / 116.0;
+            double fx = f(X), fy = f(Y), fz = f(Z);
+            L = 116 * fy - 16; A = 500 * (fx - fy); B = 200 * (fy - fz);
+        }
+
+        /// <summary>Up to k main colors of the opaque pixels (a few rounds of k-means, started from colors far
+        /// apart), each made a 1995 palette color.</summary>
+        static List<Color> MainColors(int[] px, List<int> opaque, int k)
+        {
+            var result = new List<Color>();
+            if (opaque.Count == 0) { result.Add(Color.Black); return result; }
+            var pts = new int[opaque.Count, 3];
+            for (int i = 0; i < opaque.Count; i++) { int c = px[opaque[i]]; pts[i, 0] = (c >> 16) & 255; pts[i, 1] = (c >> 8) & 255; pts[i, 2] = c & 255; }
+            int n = opaque.Count;
+            Func<double, double, double, int, double> dist = (r, g, b, i) => { double dr = r - pts[i, 0], dg = g - pts[i, 1], db = b - pts[i, 2]; return dr * dr * 2 + dg * dg * 4 + db * db * 3; };
+            var centers = new List<double[]>();
+            centers.Add(new double[] { pts[0, 0], pts[0, 1], pts[0, 2] });
+            var best = new double[n];
+            for (int i = 0; i < n; i++) best[i] = dist(centers[0][0], centers[0][1], centers[0][2], i);
+            while (centers.Count < k)
+            {
+                int far = 0;
+                for (int i = 1; i < n; i++) if (best[i] > best[far]) far = i;
+                if (best[far] < 1500) break;                      // the rest are close to a color we have
+                var c = new double[] { pts[far, 0], pts[far, 1], pts[far, 2] };
+                centers.Add(c);
+                for (int i = 0; i < n; i++) best[i] = Math.Min(best[i], dist(c[0], c[1], c[2], i));
+            }
+            var owner = new int[n];
+            for (int round = 0; round < 6; round++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int bi = 0; double bd = double.MaxValue;
+                    for (int j = 0; j < centers.Count; j++) { double d = dist(centers[j][0], centers[j][1], centers[j][2], i); if (d < bd) { bd = d; bi = j; } }
+                    owner[i] = bi;
+                }
+                var sum = new double[centers.Count, 4];
+                for (int i = 0; i < n; i++) { sum[owner[i], 0] += pts[i, 0]; sum[owner[i], 1] += pts[i, 1]; sum[owner[i], 2] += pts[i, 2]; sum[owner[i], 3]++; }
+                for (int j = 0; j < centers.Count; j++)
+                    if (sum[j, 3] > 0) centers[j] = new[] { sum[j, 0] / sum[j, 3], sum[j, 1] / sum[j, 3], sum[j, 2] / sum[j, 3] };
+            }
+            foreach (var c in centers)
+            {
+                var p = Nearest((int)Math.Round(c[0]), (int)Math.Round(c[1]), (int)Math.Round(c[2]));
+                if (!result.Contains(p)) result.Add(p);
+            }
+            return result;
         }
         static Bitmap Scale(Image img, int size, bool blocky)
         {
