@@ -62,7 +62,9 @@ namespace Retro95
         }
 
         /// <summary>Plays the sound even when the event is switched off (the Preview button).</summary>
-        public static void Preview(string ev)
+        public static void Preview(string ev) { Preview(ev, null); }
+        /// <summary>The same in another Desktop Theme's sound style (Desktop Themes > Preview Sound).</summary>
+        public static void Preview(string ev, string style)
         {
             var t = new Thread(delegate ()
             {
@@ -71,7 +73,7 @@ namespace Retro95
                     byte[] wav = null;
                     string own = Path.Combine(Folder, ev + ".wav");
                     if (File.Exists(own)) wav = File.ReadAllBytes(own);
-                    if (wav == null) wav = Make(ev);
+                    if (wav == null) wav = Make(ev, style ?? Style);
                     if (wav == null) return;
                     using (var ms = new MemoryStream(wav))
                     using (var p = new System.Media.SoundPlayer(ms)) p.PlaySync();
@@ -83,17 +85,55 @@ namespace Retro95
 
         const int Rate = 22050;
 
-        static byte[] Make(string ev)
+        static byte[] Make(string ev, string style)
         {
             lock (gate)
             {
                 byte[] b;
-                if (made.TryGetValue(ev, out b)) return b;
+                if (made.TryGetValue(style + ":" + ev, out b)) return b;
+                SetStyle(style);
                 double[] s = Synth(ev);
+                if (s != null && echo > 0) s = Echo(s, echo, echoGain);
                 b = s == null ? null : Wav(s);
-                made[ev] = b;
+                made[style + ":" + ev] = b;
                 return b;
             }
+        }
+
+        /// <summary>The Desktop Theme's sound style: classic, space, sea, desert, forest, arcade or rain.</summary>
+        public static string Style { get { return Prefs.Get("SoundStyle", "classic"); } }
+        public static readonly string[] Styles = { "classic", "space", "sea", "desert", "forest", "arcade", "rain" };
+
+        // how the current style changes every note
+        static double pitch = 1, echo, echoGain, wobble;
+        static bool square;
+        static void SetStyle(string style)
+        {
+            pitch = 1; echo = 0; echoGain = 0; wobble = 0; square = false;
+            switch (style)
+            {
+                case "space": pitch = 0.75; echo = 0.28; echoGain = 0.5; wobble = 5; break;       // low, wavering, with a long echo
+                case "sea": pitch = 0.89; echo = 0.11; echoGain = 0.45; wobble = 9; break;        // bubbly
+                case "desert": pitch = 0.84; echo = 0.18; echoGain = 0.25; break;
+                case "forest": pitch = 1.26; echo = 0.07; echoGain = 0.3; break;                   // higher, like birds
+                case "arcade": square = true; pitch = 1.0; break;                                  // video game beeps
+                case "rain": pitch = 0.94; echo = 0.22; echoGain = 0.35; break;
+            }
+        }
+        static double W(double x) { return square ? (Math.Sin(x) >= 0 ? 0.5 : -0.5) : Math.Sin(x); }
+        static double F(double freq, double t) { return freq * pitch * (1 + (wobble > 0 ? 0.012 * Math.Sin(2 * Math.PI * wobble * t) : 0)); }
+        static double[] Echo(double[] s, double delay, double gain)
+        {
+            int d = (int)(delay * Rate);
+            var o = new double[s.Length + d * 3];
+            for (int i = 0; i < s.Length; i++)
+            {
+                o[i] += s[i];
+                o[i + d] += s[i] * gain;
+                o[i + 2 * d] += s[i] * gain * gain;
+                o[i + 3 * d] += s[i] * gain * gain * gain;
+            }
+            return o;
         }
 
         /// <summary>A bell-like note: a sine with a few overtones, a quick attack and a decay.</summary>
@@ -105,8 +145,9 @@ namespace Retro95
                 double t = (i - s0) / (double)Rate;
                 double env = Math.Min(1, t * 300) * Math.Exp(-t * decay);
                 if (env < 0.0005 && t > 0.05) break;
-                s[i] += gain * env * (Math.Sin(2 * Math.PI * freq * t) + 0.3 * Math.Sin(2 * Math.PI * freq * 2.01 * t) * Math.Exp(-t * decay)
-                    + 0.12 * Math.Sin(2 * Math.PI * freq * 3.98 * t) * Math.Exp(-t * decay * 2));
+                double f = F(freq, t);
+                s[i] += gain * env * (W(2 * Math.PI * f * t) + (square ? 0 : 0.3 * Math.Sin(2 * Math.PI * f * 2.01 * t) * Math.Exp(-t * decay)
+                    + 0.12 * Math.Sin(2 * Math.PI * f * 3.98 * t) * Math.Exp(-t * decay * 2)));
             }
         }
 
@@ -119,7 +160,8 @@ namespace Retro95
                 double t = (i - s0) / (double)Rate;
                 double env = Math.Min(1, t * 6) * (t < length ? 1 : Math.Exp(-(t - length) * 3));
                 if (t > length + 2) break;
-                s[i] += gain * env * (Math.Sin(2 * Math.PI * freq * t) + 0.25 * Math.Sin(2 * Math.PI * freq * 1.004 * t) + 0.15 * Math.Sin(4 * Math.PI * freq * t));
+                double f = F(freq, t);
+                s[i] += gain * env * (W(2 * Math.PI * f * t) + 0.25 * W(2 * Math.PI * f * 1.004 * t) + 0.15 * Math.Sin(4 * Math.PI * f * t));
             }
         }
 
@@ -131,10 +173,10 @@ namespace Retro95
             for (int i = 0; i < n && s0 + i < s.Length; i++)
             {
                 double x = i / (double)n;
-                double f = f1 * Math.Pow(f2 / f1, x);
+                double f = F(f1 * Math.Pow(f2 / f1, x), i / (double)Rate);
                 phase += 2 * Math.PI * f / Rate;
                 double env = Math.Sin(Math.PI * x);
-                s[s0 + i] += gain * env * (Math.Sin(phase) + 0.2 * Math.Sin(2 * phase));
+                s[s0 + i] += gain * env * (W(phase) + 0.2 * Math.Sin(2 * phase));
             }
         }
 

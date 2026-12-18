@@ -135,10 +135,7 @@ namespace Retro95
             Look.Frame(g, r);
             var t = TitleRect;
             bool on = active || ContainsFocus;
-            if (Prefs.Get("Gradient", false))
-                using (var b = new LinearGradientBrush(t, on ? Look.Navy : Look.Shadow, on ? Look.NavyLight : Look.Face, 0f)) g.FillRectangle(b, t);
-            else
-                using (var b = new SolidBrush(on ? Look.Navy : Look.Shadow)) g.FillRectangle(b, t);
+            Look.FillTitle(g, t, on);
             int tx = t.X + Look.P(3);
             if (Icon != null)
             {
@@ -149,7 +146,7 @@ namespace Retro95
             }
             int right = t.Right;
             for (int i = 0; i < 4; i++) { var br = ButtonRect(i); if (!br.IsEmpty) right = Math.Min(right, br.X); }
-            Look.Text(g, Text, Look.Bold, on ? Color.White : Look.Face, new Rectangle(tx, t.Y, right - tx - Look.S, t.Height),
+            Look.Text(g, Text, Look.Bold, Look.TitleText(on), new Rectangle(tx, t.Y, right - tx - Look.S, t.Height),
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             for (int i = 0; i < 4; i++) DrawCaptionButton(g, i);
         }
@@ -266,11 +263,25 @@ namespace Retro95
             var restore = new ToolStripMenuItem("&Restore", null, delegate { WindowState = FormWindowState.Normal; }) { Enabled = max || min };
             var minimize = new ToolStripMenuItem("Mi&nimize", null, delegate { WindowState = FormWindowState.Minimized; }) { Enabled = HasMinimize && !min };
             var maximize = new ToolStripMenuItem("Ma&ximize", null, delegate { if (!max) ToggleMaximize(); }) { Enabled = HasMaximize && !max };
+            // Move and Size work like 1995: pick one, then use the arrow keys or the mouse, and press Enter (or click) to finish
+            var move = new ToolStripMenuItem("&Move", null, delegate { BeginInvoke((MethodInvoker)delegate { SysCommand(SC_MOVE); }); }) { Enabled = !max && !min };
+            var size = new ToolStripMenuItem("&Size", null, delegate { BeginInvoke((MethodInvoker)delegate { SysCommand(SC_SIZE); }); }) { Enabled = Resizable && !max && !min };
             var close = new ToolStripMenuItem("&Close", null, delegate { Close(); }) { ShortcutKeyDisplayString = "Alt+F4", Font = Look.Bold };
-            m.Items.AddRange(new ToolStripItem[] { restore, minimize, maximize, new ToolStripSeparator(), close });
+            m.Items.AddRange(new ToolStripItem[] { restore, move, size, minimize, maximize, new ToolStripSeparator(), close });
             m.Closed += delegate { BeginInvoke((MethodInvoker)delegate { m.Dispose(); }); };
             m.Show(screen);
         }
+
+        const int SC_SIZE = 0xF000, SC_MOVE = 0xF010, WM_SYSCOMMAND = 0x112;
+        void SysCommand(int cmd)
+        {
+            if (!Native.IsWindows) return;
+            Activate();
+            Native.SendMessage(Handle, WM_SYSCOMMAND, (IntPtr)cmd, IntPtr.Zero);
+        }
+
+        /// <summary>The size grip in the bottom-right corner (status bars draw it; it drags the window bigger or smaller).</summary>
+        public Rectangle GripZone { get { int z = Look.P(16); return new Rectangle(Width - F - z, Height - F - z, z + F, z + F); } }
 
         const int HTCLIENT = 1, HTCAPTION = 2, HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14, HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
 
@@ -295,6 +306,7 @@ namespace Retro95
                     if (r) { m.Result = (IntPtr)HTRIGHT; return; }
                     if (t) { m.Result = (IntPtr)HTTOP; return; }
                     if (b) { m.Result = (IntPtr)HTBOTTOM; return; }
+                    if (GripZone.Contains(p)) { m.Result = (IntPtr)HTBOTTOMRIGHT; return; }
                 }
                 var tr = TitleRect;
                 if (tr.Contains(p) && ButtonAt(p) < 0 && !(Icon != null && IconRect.Contains(p)))
@@ -355,11 +367,38 @@ namespace Retro95
         }
         public static StatusStrip MakeStatus()
         {
-            return new StatusStrip { Renderer = Look.Renderer, Font = Look.UI, SizingGrip = false, BackColor = Look.Face, Padding = new Padding(Look.P(2), Look.P(2), Look.P(2), 0) };
+            return new StatusStrip95 { Renderer = Look.Renderer, Font = Look.UI, SizingGrip = false, BackColor = Look.Face, Padding = new Padding(Look.P(2), Look.P(2), Look.P(2), 0) };
         }
         public static ToolStripStatusLabel Pane(string text, bool spring)
         {
             return new ToolStripStatusLabel(text) { Spring = spring, TextAlign = ContentAlignment.MiddleLeft, BorderSides = ToolStripStatusLabelBorderSides.All, BorderStyle = Border3DStyle.SunkenOuter, Margin = new Padding(0, 0, Look.P(2), 0) };
+        }
+    }
+
+    /// <summary>A status bar with the 1995 size grip when its window can be resized. The grip hands the mouse to the window,
+    /// which then sizes from its bottom-right corner.</summary>
+    internal class StatusStrip95 : StatusStrip
+    {
+        Window95 Owner95 { get { return FindForm() as Window95; } }
+        void UpdateGrip()
+        {
+            var w = Owner95;
+            bool want = w != null && w.Resizable && w.WindowState != FormWindowState.Maximized;
+            if (SizingGrip != want) SizingGrip = want;
+        }
+        protected override void OnParentChanged(EventArgs e) { base.OnParentChanged(e); UpdateGrip(); }
+        protected override void OnLayout(LayoutEventArgs e) { UpdateGrip(); base.OnLayout(e); }
+        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); if (SizingGrip) Renderer95.Grip(e.Graphics, Size); }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_NCHITTEST && SizingGrip)
+            {
+                long lp = m.LParam.ToInt64();
+                var p = PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)));
+                int z = Look.P(16);
+                if (p.X >= Width - z && p.Y >= Height - z) { m.Result = (IntPtr)(-1); return; }   // HTTRANSPARENT: let the window answer
+            }
+            base.WndProc(ref m);
         }
     }
 

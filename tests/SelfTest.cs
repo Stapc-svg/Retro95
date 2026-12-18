@@ -142,7 +142,7 @@ namespace Retro95
             Call(e, "Up");
             Check(list.Items.Count == 4, "up again");
             e.Navigate(Shell.ControlPanel, true);
-            Check(list.Items.Count == 22, "control panel items");
+            Check(list.Items.Count == 23, "control panel items");
             e.Navigate(Shell.MyComputer, true);
             Check(list.Items.Count >= 3, "my computer");
             e.Dispose();
@@ -170,7 +170,12 @@ namespace Retro95
             Check(match("clock broken", "broken_clocks.ogg") && !match("clock alarm", "broken_clocks.ogg"), "find: every word, any order");
             Check(SettingsIndex.Pages.Count > 90 && SettingsIndex.All.Any(h => h.Name == "Printers & scanners"), "settings index");
             var wav = typeof(Sounds).GetMethod("Make", BindingFlags.NonPublic | BindingFlags.Static);
-            foreach (var e in Sounds.Events) Check(wav.Invoke(null, new object[] { e[0] }) is byte[], "sound " + e[0]);
+            foreach (var e in Sounds.Events) Check(wav.Invoke(null, new object[] { e[0], "classic" }) is byte[], "sound " + e[0]);
+            foreach (var st in Sounds.Styles)
+            {
+                var b = wav.Invoke(null, new object[] { "ding", st }) as byte[];
+                Check(b != null && b.Length > 1000, "sound style " + st);
+            }
             foreach (var sh in Settings95.Sheets)
             {
                 var form = Settings95.Make(sh[0]);
@@ -206,6 +211,80 @@ namespace Retro95
             var f = new FindFiles(""); f.CreateControl(); f.Dispose();
             var w = new Write(""); w.CreateControl(); SetField(w, "dirty", false); w.Dispose();
             var np = new Notepad(""); np.CreateControl(); SetField(np, "dirty", false); np.Dispose();
+
+            // 16-color icons: only VGA colors, and pixels either fully there or fully see-through
+            using (var src = new Bitmap(48, 48))
+            {
+                using (var g = Graphics.FromImage(src))
+                using (var lg = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 48, 48), Color.FromArgb(200, 30, 90), Color.FromArgb(40, 160, 220), 45f))
+                { g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.FillEllipse(lg, 2, 2, 44, 44); }
+                string oldEra = Prefs.Get("RetroIcons", "");
+                Prefs.Set("RetroIcons", true);
+                using (var era = Icons.Era(src, 16))
+                {
+                    Check(era.Width == 16 * Look.S, "era icon size");
+                    var vga = new HashSet<int>(new[] { 0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0xFF0000, 0x00FF00, 0xFFFF00, 0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF });
+                    bool ok = true, some = false;
+                    for (int y = 0; y < era.Height; y++) for (int x = 0; x < era.Width; x++)
+                    {
+                        var c = era.GetPixel(x, y);
+                        if (c.A != 0 && c.A != 255) ok = false;
+                        if (c.A == 255) { some = true; if (!vga.Contains(c.ToArgb() & 0xFFFFFF)) ok = false; }
+                    }
+                    Check(ok && some, "era icon: 16 colors, hard edges");
+                }
+                Prefs.Set("RetroIcons", oldEra);
+            }
+
+            // pixel pointers: a real .cur file with 5 sizes and the hot spot where it belongs
+            foreach (var n in PixelCursors.Names)
+            {
+                var art = PixelCursors.Make(n);
+                byte[] cur = PixelCursors.CurFile(art, Color.White);
+                Check(cur.Length > 100 && cur[2] == 2 && cur[4] == 5, "cursor file " + n);
+                bool any = false;
+                for (int y = 0; y < art.H; y++) for (int x = 0; x < art.W; x++) if (art.Cells[x, y] != '.') any = true;
+                Check(any && art.Cells[art.HotX, art.HotY] != '.' || n == "Crosshair" || n == "No", "cursor art " + n);
+            }
+            Check(BitConverter.ToInt16(PixelCursors.CurFile(PixelCursors.Make("Wait"), Color.White), 6 + 16 * 2 + 4) == 11, "hourglass hot spot at 2x");
+            var mouse = Settings95.Make("mouse/Pointers"); mouse.CreateControl(); mouse.Dispose();
+
+            // desktop themes: every wallpaper draws, every scheme reads back
+            foreach (var th in Themes.All)
+            {
+                using (var b = Themes.Wallpaper(th, 160, 100)) Check(th.Paint == null ? b == null : b != null && b.Width >= 150, "theme wallpaper " + th.Id);
+                if (th.Colors != null)
+                {
+                    string oldScheme = Prefs.Get("Scheme", "");
+                    Prefs.Set("Scheme", Look.SchemeText(th.Colors[0], th.Colors[1], th.Colors[2], th.Colors[3], th.Colors[4], th.Colors[5], th.Colors[6], th.Colors[7]));
+                    Look.LoadScheme();
+                    Check(Look.Face.ToArgb() == th.Colors[0].ToArgb() && Look.Navy.ToArgb() == th.Colors[3].ToArgb() && Look.TitleOffText.ToArgb() == th.Colors[7].ToArgb(), "theme colors " + th.Id);
+                    Prefs.Set("Scheme", oldScheme); Look.LoadScheme();
+                }
+            }
+            Check(Look.Face.ToArgb() == Color.FromArgb(192, 192, 192).ToArgb(), "standard colors back");
+            var dt = new DesktopThemes(); dt.CreateControl(); dt.Dispose();
+
+            // log off and favorites are in the Start menu; the taskbar grows by whole rows
+            var sm = new StartMenu(null);
+            var texts = sm.Items.Cast<ToolStripItem>().Select(i => i.Text.Replace("&", "")).ToList();
+            Check(texts.Any(x => x.StartsWith("Log Off")) && texts.Contains("Favorites"), "start menu: log off and favorites");
+            sm.Dispose();
+            string oldRows = Prefs.Get("TaskbarRows", "");
+            foreach (int rows in new[] { 1, 2, 4, 9 })
+            {
+                Prefs.Set("TaskbarRows", rows);
+                Check(Prefs.Get("TaskbarRows", 0) == rows, "rows saved");
+                int want = Look.P(4 + 24 * Math.Min(4, rows));
+                var tb = (Taskbar)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Taskbar));
+                Check(tb.BarHeight == want, "taskbar height for " + rows + " rows");
+            }
+            Prefs.Set("TaskbarRows", oldRows);
+
+            // a resizable window's status bar has the size grip; a dialog's doesn't
+            var npw = new Notepad(""); npw.CreateControl();
+            Check(npw.GripZone.Width > 0, "window has a grip zone");
+            npw.Dispose();
         }
     }
 }

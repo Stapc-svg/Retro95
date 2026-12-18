@@ -91,7 +91,7 @@ namespace Retro95
                 var caption = new Rectangle(win.X, win.Y, win.Width, Look.P(18) + Look.P(4));
                 string title = Native.Title(hwnd);
                 Bitmap icon = null;
-                try { var ic = Native.WindowIcon(hwnd, false); if (ic != null) icon = ic.ToBitmap(); } catch { }
+                try { icon = Icons.Era(Native.WindowIcon(hwnd, Look.S >= 2), 16); } catch { }
                 bool down = ev == EVENT_SYSTEM_MINIMIZESTART;
                 Sounds.Play(down ? "minimize" : "restore");
                 Zoom.Run(down ? caption : button, down ? button : caption, title, icon);

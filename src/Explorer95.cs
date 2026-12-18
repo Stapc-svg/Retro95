@@ -460,6 +460,7 @@ namespace Retro95
             yield return a("Bluetooth & Devices", "devices", "Bluetooth, printers, AutoPlay and the devices connected to your computer.", sheet("devices"));
             yield return a("Date/Time", "clock", "Changes date, time and time zone information.", delegate { Shell.RunApp("datetime", ""); });
             yield return a("Display", "display", "Changes the desktop background and appearance.", delegate { Shell.RunApp("display", ""); });
+            yield return a("Desktop Themes", "themes", "Changes the wallpaper, colors, sounds and mouse pointers together.", delegate { Shell.RunApp("themes", ""); });
             yield return a("Fonts", "fonts", "Views, adds and removes fonts.", delegate { Navigate(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), true); });
             yield return a("Game Controllers", "joystick", "Game Mode, Game Bar, captures and game controllers.", sheet("gaming"));
             yield return a("Keyboard", "keyboard", "Changes keyboard settings.", sheet("keyboard"));
@@ -507,9 +508,17 @@ namespace Retro95
                 var bl = Native.ShellIcon(own ? e.Path : "x" + ext, true, !own);
                 var bs = Native.ShellIcon(own ? e.Path : "x" + ext, false, !own);
                 if (bl == null || bs == null) return Retro(own ? "app" : "blank");
-                large.Images.Add(key, Flatten(bl.ToBitmap(), large.ImageSize));
-                small.Images.Add(key, Flatten(bs.ToBitmap(), small.ImageSize));
-                bl.Dispose(); bs.Dispose();
+                if (Icons.EraOn)
+                {
+                    large.Images.Add(key, Icons.Era(bl, Math.Max(16, large.ImageSize.Width / Look.S)));
+                    small.Images.Add(key, Icons.Era(bs, Math.Max(16, small.ImageSize.Width / Look.S)));
+                }
+                else
+                {
+                    large.Images.Add(key, Flatten(bl.ToBitmap(), large.ImageSize));
+                    small.Images.Add(key, Flatten(bs.ToBitmap(), small.ImageSize));
+                    bl.Dispose(); bs.Dispose();
+                }
             }
             return key;
         }

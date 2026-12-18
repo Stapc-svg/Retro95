@@ -235,7 +235,7 @@ namespace Retro95
                 bool dir = Directory.Exists(first);
                 string ext = Path.GetExtension(first).ToLowerInvariant();
                 var ic = dir ? null : Native.ShellIcon(first, true, false);
-                if (ic != null) { page.Controls.Add(new PictureBox { Image = ic.ToBitmap(), Location = new Point(lx, Look.P(10)), Size = new Size(Look.P(32), Look.P(32)), SizeMode = PictureBoxSizeMode.Zoom }); }
+                if (ic != null) { page.Controls.Add(new PictureBox { Image = Icons.Era(ic, 32), Location = new Point(lx, Look.P(10)), Size = new Size(Look.P(32), Look.P(32)), SizeMode = PictureBoxSizeMode.Zoom }); }
                 else page.Controls.Add(Pic(dir ? "folder" : "blank", 12, 10));
                 page.Controls.Add(new Label { Text = FileOps.DisplayName(first), Font = Look.UI, Location = new Point(vx, Look.P(20)), Size = new Size(vw, Look.P(16)), UseMnemonic = false });
                 y = Look.P(52); etch();
@@ -398,6 +398,8 @@ namespace Retro95
             add("Sound", "Play the start-up &sound", true, true);
             add("Gradient", "&Gradient title bars (the 1998 look)", false, true);
             add("ClassicAnimation", "1995 minimize and restore a&nimation", true, Native.IsWindows);
+            add("OutlineDrag", "Move and size windows as an out&line, like 1995", true, Native.IsWindows);
+            add("RetroIcons", "&16-color 1995 icons for other programs", true, true);
             add("TrayIcons", "Show background programs' i&cons next to the clock", true, Native.IsWindows);
             add("ClassicBalloons", "Show their messages as 1995 &pop-ups", true, Native.IsWindows);
             add("ClassicScreenshot", "Print Screen and Windows+Shift+S open the 1995 S&creenshot", true, Native.IsWindows);

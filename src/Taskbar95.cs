@@ -16,7 +16,7 @@ namespace Retro95
         readonly Timer timer = new Timer { Interval = 400 };
         readonly ToolTip tip = new ToolTip { InitialDelay = 500, ReshowDelay = 100 };
         readonly List<Task> tasks = new List<Task>();
-        readonly Dictionary<IntPtr, Icon> iconCache = new Dictionary<IntPtr, Icon>();
+        readonly Dictionary<IntPtr, Image> iconCache = new Dictionary<IntPtr, Image>();
         bool appBar;
         bool startDown;
         int pressedTask = -1;
@@ -30,7 +30,11 @@ namespace Retro95
 
         class Task { public IntPtr Hwnd; public string Title; public Rectangle Bounds; }
 
-        public int BarHeight { get { return Look.P(28); } }
+        /// <summary>How many rows of window buttons (drag the taskbar's top edge, like 1995): 1 to 4.</summary>
+        public int Rows { get { return Math.Max(1, Math.Min(4, Prefs.Get("TaskbarRows", 1))); } }
+        public int BarHeight { get { return Look.P(4 + 24 * Rows); } }
+        bool sizing;          // dragging the top edge
+        int RowH { get { return Look.P(24); } }
 
         public Taskbar(Shell s)
         {
@@ -92,7 +96,7 @@ namespace Retro95
         }
         void SetAppBarPos()
         {
-            if (!appBar) return;
+            if (!appBar) { PlaceOnScreen(); return; }
             var sb = Screen.PrimaryScreen.Bounds;
             int reserve = Prefs.Get("AutoHide", false) ? Look.S * 2 : BarHeight;
             var abd = new Native.APPBARDATA { cbSize = Marshal.SizeOf(typeof(Native.APPBARDATA)), hWnd = Handle, uEdge = Native.ABE_BOTTOM };
@@ -143,7 +147,7 @@ namespace Retro95
             }
             catch { }
         }
-        public void Reload() { SetAppBarPos(); Invalidate(); }
+        public void Reload() { iconCache.Clear(); SetAppBarPos(); Layout2(); Invalidate(); }
 
         /// <summary>True if this window has a button on the taskbar.</summary>
         public bool HasTask(IntPtr h) { foreach (var t in tasks) if (t.Hwnd == h) return true; return false; }
@@ -238,18 +242,18 @@ namespace Retro95
             else if (!near && !autoHidden) { autoHidden = true; Top = sb.Bottom - Look.S * 2; }
         }
 
-        Icon TaskIcon(IntPtr h)
+        Image TaskIcon(IntPtr h)
         {
-            Icon ic;
+            Image ic;
             if (iconCache.TryGetValue(h, out ic)) return ic;
-            ic = Native.WindowIcon(h, false);
+            ic = Icons.Era(Native.WindowIcon(h, Look.S >= 2), 16);
             if (ic == null)
             {
                 try
                 {
                     uint pid; Native.GetWindowThreadProcessId(h, out pid);
                     var p = Process.GetProcessById((int)pid);
-                    ic = Native.ShellIcon(p.MainModule.FileName, false, false);
+                    ic = Icons.Era(Native.ShellIcon(p.MainModule.FileName, Look.S >= 2, false), 16);
                 }
                 catch { }
             }
@@ -269,7 +273,7 @@ namespace Retro95
         void Layout2()
         {
             int h = Height;
-            startRect = new Rectangle(Look.P(2), Look.P(4), Look.P(54), h - Look.P(6));
+            startRect = new Rectangle(Look.P(2), Look.P(4), Look.P(54), Math.Min(h, BarHeight) > Look.P(28) ? Look.P(22) : h - Look.P(6));
             int clockW = Text95.Measure(clockText, Look.UI).Width + Look.P(10);
             bool peek = Prefs.Get("ReplaceTaskbar", true) && Native.IsWindows;
             bool controls = Native.IsWindows;
@@ -285,20 +289,24 @@ namespace Retro95
             if (shownIcons.Count > room) shownIcons.RemoveRange(0, shownIcons.Count - room);   // keep the newest
             int trayW = fixedW + shownIcons.Count * step;
             trayRect = new Rectangle(Width - trayW - Look.P(2), Look.P(4), trayW, h - Look.P(6));
+            int top = Math.Min(trayRect.Height, Look.P(22));      // with more rows, the tray's icons stay in the top row
             peekRect = peek ? new Rectangle(trayRect.X + Look.P(2), trayRect.Y + Look.P(2), Look.P(12), trayRect.Height - Look.P(4)) : Rectangle.Empty;
             int ix = trayRect.X + Look.P(4) + (peek ? Look.P(14) : 0);
-            int iy = trayRect.Y + (trayRect.Height - Look.P(16)) / 2;
+            int iy = trayRect.Y + (top - Look.P(16)) / 2;
             foreach (var ic in shownIcons) { ic.Bounds = new Rectangle(ix, iy, Look.P(16), Look.P(16)); ix += step; }
             networkRect = controls ? new Rectangle(ix, iy, Look.P(16), Look.P(16)) : Rectangle.Empty; if (controls) ix += step;
             batteryRect = battery ? new Rectangle(ix, iy, Look.P(16), Look.P(16)) : Rectangle.Empty; if (battery) ix += step;
             volumeRect = new Rectangle(ix, iy, Look.P(16), Look.P(16));
-            clockRect = new Rectangle(trayRect.Right - clockW, trayRect.Y, clockW - Look.P(2), trayRect.Height);
+            clockRect = new Rectangle(trayRect.Right - clockW, trayRect.Y, clockW - Look.P(2), top);
             int x0 = startRect.Right + Look.P(4), x1 = trayRect.X - Look.P(4);
+            int rows = Math.Max(1, (h - Look.P(4)) / RowH);
             int n = Math.Max(1, tasks.Count);
-            int w = Math.Min(Look.P(160), (x1 - x0) / n - Look.P(3));
+            int perRow = Math.Max(1, (n + rows - 1) / rows);
+            int w = Math.Min(Look.P(160), (x1 - x0) / perRow - Look.P(3));
             w = Math.Max(Look.P(24), w);
+            int bh = rows == 1 ? h - Look.P(6) : Look.P(22);
             for (int i = 0; i < tasks.Count; i++)
-                tasks[i].Bounds = new Rectangle(x0 + i * (w + Look.P(3)), Look.P(4), w, h - Look.P(6));
+                tasks[i].Bounds = new Rectangle(x0 + (i % perRow) * (w + Look.P(3)), Look.P(4) + (i / perRow) * RowH, w, bh);
         }
 
         protected override void OnResize(EventArgs e) { base.OnResize(e); Layout2(); Invalidate(); }
@@ -338,7 +346,7 @@ namespace Retro95
                 var ic = TaskIcon(t.Hwnd);
                 int isz = Look.P(16);
                 var ir = new Rectangle(r.X + Look.P(4) + oo, r.Y + (r.Height - isz) / 2 + oo, isz, isz);
-                if (ic != null) try { g.DrawIcon(ic, ir); } catch { }
+                if (ic != null) { g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(ic, ir); }
                 else g.DrawImage(Icons.Get("app", false), ir);
                 var tr = new Rectangle(ir.Right + Look.P(3), r.Y + oo, r.Right - ir.Right - Look.P(6), r.Height);
                 if (tr.Width > Look.P(8))
@@ -379,9 +387,20 @@ namespace Retro95
         }
         int hoverTip = -2;
 
+        bool OnTopEdge(Point p) { return p.Y < Look.P(4) && !autoHidden; }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (sizing)
+            {
+                var sb = Screen.PrimaryScreen.Bounds;
+                int want = (sb.Bottom - Cursor.Position.Y - Look.P(4) + RowH / 2) / RowH;
+                want = Math.Max(1, Math.Min(Math.Min(4, (sb.Height / 2) / RowH), want));
+                if (want != Rows) { Prefs.Set("TaskbarRows", want); SetAppBarPos(); Layout2(); Invalidate(); }
+                return;
+            }
+            Cursor = OnTopEdge(e.Location) ? Cursors.SizeNS : Cursors.Default;
             int i = TaskAt(e.Location);
             var ti = TrayAt(e.Location);
             int key = i >= 0 ? i : clockRect.Contains(e.Location) ? -10 : ti != null ? -100 - shownIcons.IndexOf(ti)
@@ -401,6 +420,7 @@ namespace Retro95
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left && OnTopEdge(e.Location)) { sizing = true; Capture = true; return; }
             if (e.Button == MouseButtons.Left && startRect.Contains(e.Location))
             {
                 if (shell.StartMenuOpen) { shell.CloseStartMenu(); return; }
@@ -416,6 +436,7 @@ namespace Retro95
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (sizing) { sizing = false; Capture = false; SetAppBarPos(); return; }
             var ti = TrayAt(e.Location);
             if (skipUp) { skipUp = false; if (ti != null || volumeRect.Contains(e.Location)) return; }
             if (ti != null)

@@ -14,6 +14,14 @@ namespace Retro95
             string output = Environment.GetEnvironmentVariable("RETRO95_SHOT") ?? "retro95-preview.png";
             Form main; bool fullScreen = false;
             Action after = null;
+            if (what.StartsWith("wall:"))
+            {
+                // just one Desktop Theme's wallpaper, as a picture
+                var theme = Themes.Find(what.Substring(5));
+                if (theme == null) return 1;
+                using (var b = Themes.Wallpaper(theme, 960, 600)) { if (b == null) return 1; b.Save(output, System.Drawing.Imaging.ImageFormat.Png); }
+                return 0;
+            }
             switch (what)
             {
                 case "shell":
@@ -34,6 +42,7 @@ namespace Retro95
                 case "run": main = new RunDialog(); break;
                 case "find": main = new FindFiles(""); break;
                 case "display": main = new DisplayProperties(); break;
+                case "themes": main = new DesktopThemes(); break;
                 case "taskbar":
                     main = Dialogs.TaskbarProperties(null);
                     after = delegate { foreach (Control c in main.Controls) { var tc = c as TabControl; if (tc != null) tc.SelectedIndex = tc.TabCount - 1; } };

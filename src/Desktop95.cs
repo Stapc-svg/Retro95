@@ -149,7 +149,7 @@ namespace Retro95
                         if (it.Icon == null)
                         {
                             var ic = Native.ShellIcon(f, true, false);
-                            if (ic != null) { it.Img = ic.ToBitmap(); ic.Dispose(); } else it.Icon = "blank";
+                            if (ic != null) it.Img = Icons.Era(ic, 32); else it.Icon = "blank";
                         }
                         items.Add(it);
                     }
@@ -258,7 +258,7 @@ namespace Retro95
                 if (it.Selected) Icons.DrawSelected(g, img, ir);
                 else
                 {
-                    if (it.Img != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(img, ir); g.InterpolationMode = InterpolationMode.NearestNeighbor; }
+                    if (it.Img != null) { g.InterpolationMode = Icons.EraOn ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic; g.DrawImage(img, ir); g.InterpolationMode = InterpolationMode.NearestNeighbor; }
                     else g.DrawImage(img, ir);
                 }
                 if (it.Shortcut) Icons.DrawShortcut(g, ir, true);

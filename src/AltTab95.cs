@@ -69,7 +69,7 @@ namespace Retro95
             {
                 if (Native.ClassOf(h) == "Shell_TrayWnd") continue;
                 Bitmap icon = null;
-                try { var ic = Native.WindowIcon(h, true); if (ic != null) using (ic) icon = ic.ToBitmap(); } catch { }
+                try { icon = Icons.Era(Native.WindowIcon(h, true), 32); } catch { }
                 if (icon == null) icon = Icons.Get("app", true);
                 items.Add(new Item { Hwnd = h, Title = Native.Title(h), Icon = icon });
             }

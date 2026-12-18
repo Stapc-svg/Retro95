@@ -44,8 +44,10 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   Control Panel, Win+E and "Windows Explorer" open the regular Windows 11 File Explorer instead of
   Retro95's 1995 Explorer. Everything else stays 1995
 - Start menu with Programs (your real Start Menu shortcuts with their own icons; a folder holding a single
-  program shows as that program, plus *Windows Apps* for Store apps), Documents (recent files), Settings,
-  Find, Help (the Retro95 Tour, Help Topics, About), Run, Close Shell (quit Retro95 and get the Windows 11 taskbar back) and Shut Down. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel. Right-click any program in the Start menu (or a file in Explorer) and choose *Pin to Start menu* to put it at the top of the Start menu. The Programs menu is read in the background, so it opens at once
+  program shows as that program, plus *Windows Apps* for Store apps), Favorites (your Favorites folder: folders
+  open as submenus, web links open in Internet Explorer), Documents (recent files), Settings,
+  Find, Help (the Retro95 Tour, Help Topics, About), Run, Close Shell (quit Retro95 and get the Windows 11 taskbar back),
+  Log Off *your name* (asks first, then signs you out of Windows) and Shut Down. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel. Right-click any program in the Start menu (or a file in Explorer) and choose *Pin to Start menu* to put it at the top of the Start menu. The Programs menu is read in the background, so it opens at once
 - A tour for new users (opens the first time Retro95 starts, and from *Start → Help → Retro95 Tour*): one page
   for each part of the shell, with a little picture, a blinking red frame around the real Start button, taskbar,
   tray or desktop icons, and a *Show Me* button
@@ -61,7 +63,23 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   window and the title of the chosen one. Keep Alt held and press Tab (Shift+Tab goes back, the arrow keys
   and the mouse work too), let go of Alt to switch, press Esc to cancel. Turn it off in *Taskbar Properties*
 - Right-click the taskbar for Cascade, Tile, Minimize All, Task Manager and Properties.
-  You can auto-hide the taskbar
+  You can auto-hide the taskbar, and make it taller: drag its top edge up for up to 4 rows of window buttons
+  (drag it down again for one row)
+- Windows move and resize the 1995 way: while you drag, only a dotted outline moves, and the window jumps there
+  when you let go. Windows 11's own setting comes back when Retro95 quits. Turn it off in *Taskbar Properties*
+- Resize Retro95's windows by any edge or corner, or by the striped size grip in the bottom-right corner of the
+  status bar. The window menu (click the icon in the title bar, or Alt+Space) has *Move* and *Size* like 1995:
+  pick one, then use the arrow keys or the mouse and press Enter
+- Other programs' icons are drawn the 1995 way: 16 colors, hard edges and big square pixels, in the taskbar,
+  Start menu, desktop, Explorer, Alt+Tab and title bars. Turn it off in *Taskbar Properties*
+  ("16-color 1995 icons for other programs")
+- **Desktop Themes**, like the 1995 Plus! pack (*Control Panel → Desktop Themes* or *Start → Settings*):
+  Retro95 Standard, Deep Space, Under the Sea, Desert Sunset, Pixel Forest, Arcade and Rainy Day. Each theme
+  changes the wallpaper, the window and title bar colors, the sound style and the mouse pointers together;
+  clear a box to keep any part you have now. All the pictures are drawn by Retro95's own code
+- Pixel-art mouse pointers (*Control Panel → Mouse → Pointers → Scheme: Retro95 Pixel*): 14 pointers drawn the
+  1995 way (arrow, hourglass, text, resize, hand, help…) in 5 sizes with square pixels, so they stay sharp at
+  any screen scale. Pick their color too. Windows gets its own pointers back when Retro95 quits
 - Sound effects, all made by Retro95 itself (no recordings are included): a start-up tune, a "ding" when you
   change the volume (with the volume keys, the speaker pop-up or Volume Control), error and question sounds,
   and swishes for minimize, maximize and restore. Turn each one on or off in *Control Panel → Sounds*, or put
@@ -88,10 +106,15 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 | Control Panel | 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
 | Internet Explorer | A 1995-style web browser: menus, big toolbar buttons (Back, Forward, Stop, Refresh, Home, Search, Favorites, History, Print, Font), a globe that turns while pages load, the Address bar (type an address, or words to search), a status bar, Favorites from your real Favorites folder (Ctrl+D adds one), Full Screen (F11), text size, View Source (opens in Notepad) and Internet Options (home page, search engine, clear history, cookies and temporary files). Pages are drawn by Microsoft Edge WebView2, which comes with Windows 11, so today's websites work. Open it from the desktop (*The Internet*), *Start → Programs*, or type an address or `iexplore` in Run |
 | Display / Taskbar Properties | Background, screen saver, appearance and settings, and taskbar options |
+| Desktop Themes | Pick a theme and see it in a little monitor (its wallpaper, a window in its colors, the taskbar), hear its sounds, and choose which parts to use |
 
 <p>
 <img src="docs/paint.png" width="49%" alt="Paint">
 <img src="docs/write.png" width="49%" alt="Write">
+</p>
+<p>
+<img src="docs/themes.png" width="49%" alt="Desktop Themes">
+<img src="docs/pointers.png" width="41%" alt="Mouse Properties: pixel-art pointers">
 </p>
 <p>
 <img src="docs/display.png" width="49%" alt="Display Properties">

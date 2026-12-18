@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Retro95
@@ -14,13 +15,17 @@ namespace Retro95
         public static int S = 1;
         public static int P(int v) { return v * S; }
 
-        public static readonly Color Face = Color.FromArgb(192, 192, 192);
-        public static readonly Color Light = Color.FromArgb(223, 223, 223);
+        // a Desktop Theme or color scheme (Display Properties) can change these: see LoadScheme
+        public static Color Face = Color.FromArgb(192, 192, 192);
+        public static Color Light = Color.FromArgb(223, 223, 223);
         public static readonly Color White = Color.White;
-        public static readonly Color Shadow = Color.FromArgb(128, 128, 128);
+        public static Color Shadow = Color.FromArgb(128, 128, 128);
         public static readonly Color Dark = Color.Black;
-        public static readonly Color Navy = Color.FromArgb(0, 0, 128);
-        public static readonly Color NavyLight = Color.FromArgb(16, 132, 208);
+        public static Color Navy = Color.FromArgb(0, 0, 128);              // active title bar (and selections)
+        public static Color NavyLight = Color.FromArgb(16, 132, 208);      // its gradient end
+        public static Color TitleOff = Color.FromArgb(128, 128, 128);      // inactive title bar
+        public static Color TitleOffLight = Color.FromArgb(192, 192, 192);
+        public static Color TitleOffText = Color.FromArgb(192, 192, 192);
         public static readonly Color Teal = Color.FromArgb(0, 128, 128);
         public static readonly Color InfoBack = Color.FromArgb(255, 255, 225);
 
@@ -44,6 +49,43 @@ namespace Retro95
             catch { S = 1; }
             string forced = Environment.GetEnvironmentVariable("RETRO95_SCALE");
             int f; if (forced != null && int.TryParse(forced, out f) && f >= 1 && f <= 4) S = f;
+        }
+
+        /// <summary>Reads the color scheme saved by Display Properties or a Desktop Theme ("Scheme" = "face,light,shadow,title,title2,off,off2,offtext").</summary>
+        public static void LoadScheme()
+        {
+            var parts = Prefs.Get("Scheme", "").Split(',');
+            Color[] c = new Color[8];
+            Color[] def = { Color.FromArgb(192, 192, 192), Color.FromArgb(223, 223, 223), Color.FromArgb(128, 128, 128), Color.FromArgb(0, 0, 128),
+                            Color.FromArgb(16, 132, 208), Color.FromArgb(128, 128, 128), Color.FromArgb(192, 192, 192), Color.FromArgb(192, 192, 192) };
+            for (int i = 0; i < 8; i++)
+            {
+                c[i] = def[i];
+                if (i < parts.Length && parts[i].Trim().Length > 0) try { c[i] = ColorTranslator.FromHtml(parts[i].Trim()); } catch { }
+            }
+            Face = c[0]; Light = c[1]; Shadow = c[2]; Navy = c[3]; NavyLight = c[4]; TitleOff = c[5]; TitleOffLight = c[6]; TitleOffText = c[7];
+        }
+        public static string SchemeText(Color face, Color light, Color shadow, Color title, Color title2, Color off, Color off2, Color offText)
+        {
+            return string.Join(",", new[] { face, light, shadow, title, title2, off, off2, offText }.Select(x => ColorTranslator.ToHtml(x)).ToArray());
+        }
+
+        /// <summary>Fills a title bar: the active or inactive color, or a gradient (Display Properties > Appearance).</summary>
+        public static void FillTitle(Graphics g, Rectangle t, bool on)
+        {
+            if (t.Width <= 0 || t.Height <= 0) return;
+            if (Prefs.Get("Gradient", false))
+                using (var b = new LinearGradientBrush(t, on ? Navy : TitleOff, on ? NavyLight : TitleOffLight, 0f)) g.FillRectangle(b, t);
+            else
+                using (var b = new SolidBrush(on ? Navy : TitleOff)) g.FillRectangle(b, t);
+        }
+        public static Color TitleText(bool on) { return on ? Color.White : TitleOffText; }
+
+        /// <summary>After the scheme changes: controls still painted in the old grey get the new one.</summary>
+        public static void Recolor(Control c, Color oldFace)
+        {
+            if (c.BackColor.ToArgb() == oldFace.ToArgb()) c.BackColor = Face;
+            foreach (Control k in c.Controls) Recolor(k, oldFace);
         }
 
         static void HLine(Graphics g, Color c, int x1, int x2, int y) { using (var b = new SolidBrush(c)) g.FillRectangle(b, x1, y, x2 - x1 + 1, S); }
@@ -252,15 +294,24 @@ namespace Retro95
             else e.Graphics.DrawImage(e.Image, r);
             e.Graphics.InterpolationMode = old;
         }
-        protected override void OnRenderStatusStripSizingGrip(ToolStripRenderEventArgs e)
+        // status bars draw their own grip (StatusStrip95): the space Windows Forms gives it here is too narrow
+        protected override void OnRenderStatusStripSizingGrip(ToolStripRenderEventArgs e) { }
+
+        /// <summary>The 1995 size grip: three diagonal ridges (white, grey, grey) in the bottom-right 12 x 12 pixels.</summary>
+        public static void Grip(Graphics g, Size sz)
         {
-            var g = e.Graphics; var s = e.ToolStrip.Size; int k = Look.S;
-            for (int i = 0; i < 3; i++)
-            {
-                int o = i * 4 * k;
-                using (var p = new Pen(Look.White, k)) g.DrawLine(p, s.Width - 3 * k - o - 10 * k + 2 * k, s.Height - 2 * k, s.Width - 2 * k, s.Height - 3 * k - o - 10 * k + 2 * k);
-                using (var p = new Pen(Look.Shadow, 2 * k)) g.DrawLine(p, s.Width - 3 * k - o - 8 * k + 2 * k, s.Height - 2 * k, s.Width - 2 * k, s.Height - 3 * k - o - 8 * k + 2 * k);
-            }
+            int k = Look.S;
+            int ox = sz.Width - 13 * k, oy = sz.Height - 13 * k;
+            using (var wb = new SolidBrush(Look.White)) using (var sb = new SolidBrush(Look.Shadow))
+                for (int y = 0; y < 12; y++)
+                    for (int x = 0; x < 12; x++)
+                    {
+                        int d = x + y - 11;
+                        if (d < 0) continue;
+                        int m = d % 4;
+                        if (m == 3) continue;
+                        g.FillRectangle(m == 0 ? wb : sb, ox + x * k, oy + y * k, k, k);
+                    }
         }
     }
 

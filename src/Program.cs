@@ -35,6 +35,7 @@ namespace Retro95
             AppDomain.CurrentDomain.UnhandledException += (s, e) => { Log(e.ExceptionObject as Exception); Shell.RestoreWindowsTaskbar(); };
             Look.Init();
             Prefs.Load();
+            Look.LoadScheme();
 
             if (args.Length >= 1 && args[0] == "--restore") { Shell.RestoreWindowsTaskbar(); return 0; }
             if (args.Length >= 2 && args[0] == "--app") return RunApp(args[1], args.Length > 2 ? string.Join(" ", args, 2, args.Length - 2) : "");
@@ -82,6 +83,7 @@ namespace Retro95
                 case "run": f = new RunDialog(); break;
                 case "find": f = new FindFiles(arg); break;
                 case "display": f = new DisplayProperties(); break;
+                case "themes": f = new DesktopThemes(); break;
                 case "snapshot": f = new SnapshotViewer(arg); break;
                 case "closeprogram": f = new CloseProgram(null); break;
                 case "datetime": f = new DateTimeProperties(); break;
@@ -229,6 +231,9 @@ namespace Retro95
         {
             Prefs.Load();
             Icons.Reset();
+            var oldFace = Look.Face;
+            Look.LoadScheme();
+            if (oldFace.ToArgb() != Look.Face.ToArgb()) foreach (Form f in Application.OpenForms) Look.Recolor(f, oldFace);
             if (Prefs.Get("Desktop", true))
             {
                 if (Desk == null || Desk.IsDisposed) { Desk = new Desktop(this); Desk.Show(); }
@@ -324,6 +329,16 @@ namespace Retro95
                 Bar.Reload();
             };
             t.Start();
+        }
+
+        /// <summary>Start > Log Off: asks first, gives Windows its own taskbar back, then signs out.</summary>
+        public void LogOff()
+        {
+            if (!Dialogs.YesNo(null, "Are you sure you want to log off?\n\nSave your work first: programs that are still open will be closed.", "Log Off Windows", "key")) return;
+            Sounds.Play("exit");
+            Cleanup();
+            if (Native.IsWindows) Launch("shutdown.exe", "/l");
+            ExitThread();
         }
 
         public void ShutDown()
@@ -561,6 +576,8 @@ namespace Retro95
             {
                 WindowsTaskbarAutoHide(false);
                 Animator.WindowsAnimation(true);
+                OutlineDrag.Set(false);
+                PixelCursors.Apply(false);
                 ShowWindowsTaskbar();
                 Native.RECT r;
                 if (savedWorkArea != null) r = savedWorkArea.Value;
@@ -578,6 +595,7 @@ namespace Retro95
         }
 
         bool cleaned;
+        string appliedCursors;
         /// <summary>1995 buttons on other apps' windows (Taskbar Properties > Classic Look).</summary>
         void UpdateCaptions()
         {
@@ -600,6 +618,14 @@ namespace Retro95
                 else if (!trayOn && tray != null) { tray.Dispose(); tray = null; if (Bar != null) Bar.TrayChanged(); }
             }
             catch (Exception ex) { Program.Log(ex); }
+            OutlineDrag.Set(Native.IsWindows && OutlineDrag.Wanted);
+            string cursorState = PixelCursors.On ? "on " + ColorTranslator.ToHtml(PixelCursors.Fill) : "off";
+            if (cursorState != appliedCursors)
+            {
+                appliedCursors = cursorState;
+                PixelCursors.Apply(false);              // Windows' own first, so the saved copy is always theirs
+                if (PixelCursors.On) PixelCursors.Apply(true);
+            }
             bool anim = Native.IsWindows && Prefs.Get("ClassicAnimation", true);
             try
             {

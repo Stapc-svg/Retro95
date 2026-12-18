@@ -196,23 +196,19 @@ namespace Retro95
             }
             catch (Exception ex) { Program.Log(ex); }
             list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            foreach (var e in list) e.Icon = Resize(AppIconRaw(e.AppId, Look.S >= 2), Look.P(16));
+            foreach (var e in list) e.Icon = Icons.Era(AppIconRaw(e.AppId, true), 16);
             return list;
         }
 
         // ---- icons ----
         public static Image SmallIcon(string path)
         {
-            var ic = Native.ShellIcon(path, Look.S >= 2, false);
-            if (ic == null) return null;
-            using (ic) using (var b = ic.ToBitmap()) return Resize(b, Look.P(16));
+            return Icons.Era(Native.ShellIcon(path, true, false), 16);
         }
         public static Image LargeIcon(string key)
         {
-            if (key.StartsWith("app:")) return Resize(AppIconRaw(key.Substring(4), true), Look.P(32));
-            var ic = Native.ShellIcon(key.Substring(5), true, false);
-            if (ic == null) return null;
-            using (ic) using (var b = ic.ToBitmap()) return Resize(b, Look.P(32));
+            if (key.StartsWith("app:")) return Icons.Era(AppIconRaw(key.Substring(4), true), 32);
+            return Icons.Era(Native.ShellIcon(key.Substring(5), true, false), 32);
         }
 
         /// <summary>A copy of the picture at exactly sz x sz (sharp when blowing up pixel art, smooth when shrinking).</summary>

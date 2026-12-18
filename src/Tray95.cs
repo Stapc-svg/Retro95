@@ -196,7 +196,7 @@ namespace Retro95
                     {
                         var hIcon = new IntPtr(BitConverter.ToInt32(buf, 20));
                         Bitmap bmp = null;
-                        if (hIcon != IntPtr.Zero) try { using (var ic = Icon.FromHandle(hIcon)) bmp = ic.ToBitmap(); } catch { }
+                        if (hIcon != IntPtr.Zero) try { using (var ic = Icon.FromHandle(hIcon)) using (var raw = ic.ToBitmap()) bmp = global::Retro95.Icons.Era(raw, 16); } catch { }
                         if (icon.Image != null) icon.Image.Dispose();
                         icon.Image = bmp;
                     }

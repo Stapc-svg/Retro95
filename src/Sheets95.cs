@@ -73,6 +73,27 @@ namespace Retro95
             w.EndGroup();
 
             var p = s.Tab("Pointers");
+            p.Group("Scheme");
+            var colorNames = new[] { "White", "Yellow", "Aqua", "Lime", "Pink", "Silver" };
+            var colorValues = new[] { "#FFFFFF", "#FFFF00", "#00FFFF", "#00FF00", "#FF80FF", "#C0C0C0" };
+            var grid = new PointerGrid(p.InnerWidth);
+            p.Choice("&Scheme:", new[] { "Windows Default", "Retro95 Pixel (1995 style)" }, () => PixelCursors.On ? 1 : 0, i =>
+            {
+                Prefs.Set("PixelCursors", i == 1);
+                PixelCursors.Apply(false);
+                if (i == 1) PixelCursors.Apply(true);
+                Shell.SignalReload();
+                grid.Invalidate();
+            });
+            p.Choice("Pointer &color:", colorNames, () => Math.Max(0, Array.IndexOf(colorValues, ColorTranslator.ToHtml(PixelCursors.Fill).ToUpperInvariant())), i =>
+            {
+                Prefs.Set("CursorColor", colorValues[i]);
+                if (PixelCursors.On) { PixelCursors.Apply(false); PixelCursors.Apply(true); Shell.SignalReload(); }
+                grid.Invalidate();
+            });
+            p.Note("Retro95's own square-pixel pointers, sharp at every screen size. Windows gets its own pointers back when you close Retro95.");
+            p.Add(grid, grid.Height / Look.S + 6);
+            p.EndGroup();
             p.Note("Windows 11 sets the pointer's size, color and style on its own pages:");
             p.Links("Pointer size and color|easeofaccess-mousepointer", "Text cursor|easeofaccess-cursor", "Mouse settings|mousetouchpad", "Touchpad|devices-touchpad");
             p.Buttons("Pointer &Schemes (classic)...", (Action)delegate { Shell.Launch("control.exe", "main.cpl @0,1"); });

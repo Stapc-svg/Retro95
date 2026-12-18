@@ -29,6 +29,8 @@ namespace Retro95
 
             var programs = Big("&Programs", "programs", null);
             Lazy(programs, FillPrograms);
+            var favorites = Big("F&avorites", "favorites", null);
+            Lazy(favorites, it => FillFavorites(it, Browser.FavoritesFolder, 0));
             var docs = Big("&Documents", "documents", null);
             Lazy(docs, FillDocuments);
             var settings = Big("&Settings", "settings", null);
@@ -37,6 +39,7 @@ namespace Retro95
                 Small("&Printers", Icons.Get("printers", false), delegate { Shell.Launch("ms-settings:printers", ""); }),
                 Small("&Taskbar...", Icons.Get("taskbar", false), delegate { shell.ShowTaskbarProperties(); }),
                 Small("&Display...", Icons.Get("display", false), delegate { Shell.RunApp("display", ""); }),
+                Small("Desktop T&hemes...", Icons.Get("themes", false), delegate { Shell.RunApp("themes", ""); }),
                 DevModeItem(),
                 new ToolStripSeparator(),
                 Small("Windows &Settings", Icons.Get("system", false), delegate { Shell.Launch("ms-settings:", ""); }),
@@ -60,10 +63,70 @@ namespace Retro95
             var run = Big("&Run...", "run", delegate { Shell.RunApp("run", ""); });
             var close = Big("&Close Shell", "logo", delegate { shell.CloseShell(); });
             close.ToolTipText = "Quit Retro95 and go back to the Windows 11 taskbar";
+            var logoff = Big("&Log Off " + LogOffName + "...", "key", delegate { shell.LogOff(); });
+            logoff.ToolTipText = "Sign out of Windows (close your programs first)";
             var shut = Big("Sh&ut Down...", "shutdown", delegate { shell.ShutDown(); });
 
-            Items.AddRange(new ToolStripItem[] { programs, docs, settings, find, help, run, new ToolStripSeparator(), close, shut });
+            Items.AddRange(new ToolStripItem[] { programs, favorites, docs, settings, find, help, run, new ToolStripSeparator(), close, logoff, shut });
             try { AddPinned(); } catch (Exception ex) { Program.Log(ex); }
+        }
+
+        /// <summary>The name shown in "Log Off ...": the Windows user name, made short if it is long.</summary>
+        static string LogOffName
+        {
+            get
+            {
+                string n = (Environment.UserName ?? "").Replace("&", "&&");
+                return n.Length > 18 ? n.Substring(0, 16) + "..." : n;
+            }
+        }
+
+        /// <summary>Start > Favorites: the same Favorites folder Internet Explorer uses. Folders open as submenus;
+        /// web links open in Internet Explorer, other files and shortcuts open as usual.</summary>
+        static void FillFavorites(ToolStripMenuItem root, string dir, int depth)
+        {
+            var items = root.DropDownItems;
+            if (depth == 0)
+            {
+                items.Add(Small("&Organize Favorites...", Icons.Get("folderopen", false), delegate { try { Directory.CreateDirectory(Browser.FavoritesFolder); } catch { } Shell.OpenExplorer(Browser.FavoritesFolder, false); }));
+                items.Add(Small("&Internet Explorer", Icons.Get("globe", false), delegate { Shell.RunApp("iexplore", ""); }));
+            }
+            var list = new List<ToolStripItem>();
+            if (Directory.Exists(dir) && depth < 6)
+            {
+                var dirs = new List<string>(Directory.GetDirectories(dir));
+                dirs.Sort(StringComparer.OrdinalIgnoreCase);
+                foreach (var d in dirs)
+                {
+                    try { if ((new DirectoryInfo(d).Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue; } catch { continue; }
+                    var sub = new ToolStripMenuItem(Path.GetFileName(d).Replace("&", "&&"), Fit(Icons.Get("folder", false))) { ImageScaling = ToolStripItemImageScaling.None };
+                    string path = d; int next = depth + 1;
+                    Lazy(sub, it => FillFavorites(it, path, next));
+                    list.Add(sub);
+                }
+                var files = new List<string>(Directory.GetFiles(dir));
+                files.Sort(StringComparer.OrdinalIgnoreCase);
+                foreach (var f in files)
+                {
+                    var fi = new FileInfo(f);
+                    if ((fi.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || fi.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                    string file = f;
+                    if (fi.Extension.Equals(".url", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string url = Browser.ReadUrl(f);
+                        if (string.IsNullOrEmpty(url)) continue;
+                        var it = Small(Path.GetFileNameWithoutExtension(f).Replace("&", "&&"), Icons.Get("globe", false), delegate { Shell.RunApp("iexplore", url); });
+                        it.ToolTipText = url;
+                        list.Add(it);
+                    }
+                    else list.Add(Small(FileOps.DisplayName(f).Replace("&", "&&"), FileIcon(f), delegate { Shell.OpenFile(file); }));
+                }
+            }
+            if (list.Count > 0)
+            {
+                if (depth == 0) items.Add(new ToolStripSeparator());
+                items.AddRange(list.ToArray());
+            }
         }
 
         /// <summary>Settings > Developer Mode: a quick switch between Retro95's Explorer and the regular one.</summary>
@@ -143,8 +206,7 @@ namespace Retro95
             Image img;
             if (iconCache.TryGetValue(path, out img)) return img;
             // at 2x and up the menu shows icons 32 pixels big: take the shell's 32-pixel icon, not a blown-up 16-pixel one
-            var ic = Native.ShellIcon(path, Look.S >= 2, false);
-            img = ic != null ? ic.ToBitmap() : Icons.Get("app", false);
+            img = Icons.Era(Native.ShellIcon(path, true, false), 16) ?? Icons.Get("app", false);
             iconCache[path] = img;
             return img;
         }

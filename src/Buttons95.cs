@@ -133,7 +133,7 @@ namespace Retro95
                     {
                         o = new Overlay(h);
                         o.SetTitle(Native.Title(h));
-                        try { var ic = Native.WindowIcon(h, false); if (ic != null) o.AppIcon = ic.ToBitmap(); } catch { }
+                        try { o.AppIcon = Icons.Era(Native.WindowIcon(h, true), 16); } catch { }
                         overlays[h] = o;
                         ours.Add(o.Handle);
                         toSample.Add(h);
@@ -529,20 +529,18 @@ namespace Retro95
                 var t = Bar;
                 if (t.Width <= 0 || t.Height <= 0) return;
                 bool on = activeNow;
-                if (Prefs.Get("Gradient", false))
-                    using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(t, on ? Look.Navy : Look.Shadow, on ? Look.NavyLight : Look.Face, 0f)) g.FillRectangle(b, t);
-                else
-                    using (var b = new SolidBrush(on ? Look.Navy : Look.Shadow)) g.FillRectangle(b, t);
+                Look.FillTitle(g, t, on);
                 int tx = t.X + 3 * bs;
                 if (AppIcon != null)
                 {
-                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.InterpolationMode = Icons.EraOn ? System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor : System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
                     g.DrawImage(AppIcon, IconRect);
                     tx = IconRect.Right + 3 * bs;
                 }
                 int right = t.Right;
                 for (int i = 0; i < 3; i++) { var br = ButtonRect(i); if (!br.IsEmpty) right = Math.Min(right, br.X); }
-                Look.Text(g, title, titleFont ?? Look.Bold, on ? Color.White : Look.Face, new Rectangle(tx, t.Y, Math.Max(0, right - tx - s), t.Height),
+                Look.Text(g, title, titleFont ?? Look.Bold, Look.TitleText(on), new Rectangle(tx, t.Y, Math.Max(0, right - tx - s), t.Height),
                     TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             }
 

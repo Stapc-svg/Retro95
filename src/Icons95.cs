@@ -1025,22 +1025,42 @@ namespace Retro95
                 "................",
                 "................" } },
             { "shortcut", new[] {
-                "................",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................",
+                "................", "................", "................", "................", "................", "................", "................",
+                "kkkkkkkkk.......",
+                "kwwwwwwwk.......",
+                "kwwkkkkwk.......",
+                "kwwwkkkwk.......",
+                "kwwkkkkwk.......",
+                "kwkkwkkwk.......",
+                "kwkkwwwwk.......",
+                "kwkwwwwwk.......",
+                "kkkkkkkkk......." } },
+            { "shortcut_s", new[] {
+                "................", "................", "................", "................", "................", "................", "................", "................", "................",
                 "kkkkkkk.........",
                 "kwwwwwk.........",
+                "kwkkkwk.........",
                 "kwwkkwk.........",
-                "kwwwkkk.........",
-                "kwkkkkk.........",
-                "kwwwwwk.........",
+                "kwkwkwk.........",
+                "kkwwwwk.........",
                 "kkkkkkk........." } },
+            { "themes", new[] {
+                "................",
+                ".kkkkkkkkkkkkkk.",
+                ".kggggggggggggk.",
+                ".kgkkkkkkkkkkgk.",
+                ".kgkMMMMMyyMkgk.",
+                ".kgkMMMyyyyMkgk.",
+                ".kgkrrrrrrrrkgk.",
+                ".kgkrrYYrrrrkgk.",
+                ".kgkYYYYYrYYkgk.",
+                ".kgkkkkkkkkkkgk.",
+                ".kggggggggggggk.",
+                ".kgggggggggglgk.",
+                ".kkkkkkkkkkkkkk.",
+                ".....kddddk.....",
+                "...kkkkkkkkkk...",
+                "................" } },
             { "access", new[] {
                 "................",
                 ".......kkk......",
@@ -1188,6 +1208,77 @@ namespace Retro95
             return b;
         }
 
+        /// <summary>16-color icons with hard edges, like 1995 (Taskbar Properties > "1995 icons for other apps").</summary>
+        public static bool EraOn { get { return Prefs.Get("RetroIcons", true); } }
+
+        static readonly Color[] vga = {
+            Color.FromArgb(0, 0, 0), Color.FromArgb(128, 0, 0), Color.FromArgb(0, 128, 0), Color.FromArgb(128, 128, 0),
+            Color.FromArgb(0, 0, 128), Color.FromArgb(128, 0, 128), Color.FromArgb(0, 128, 128), Color.FromArgb(192, 192, 192),
+            Color.FromArgb(128, 128, 128), Color.FromArgb(255, 0, 0), Color.FromArgb(0, 255, 0), Color.FromArgb(255, 255, 0),
+            Color.FromArgb(0, 0, 255), Color.FromArgb(255, 0, 255), Color.FromArgb(0, 255, 255), Color.FromArgb(255, 255, 255) };
+        static readonly int[] bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+
+        /// <summary>Any app's icon made to fit in 1995: shrunk to 16 or 32 pixels, cut to the 16 VGA colors with
+        /// hard (on/off) transparency, then blown up with big square pixels for the screen scale.
+        /// With the setting off it's only resized smoothly.</summary>
+        public static Bitmap Era(Image src, int logical)
+        {
+            if (src == null) return null;
+            int size = logical * Look.S;
+            if (!EraOn) return Scale(src, size, false);
+            using (var small = Scale(src, logical, false))
+            {
+                var rect = new Rectangle(0, 0, logical, logical);
+                var data = small.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+                var px = new int[logical * logical];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+                for (int y = 0; y < logical; y++)
+                    for (int x = 0; x < logical; x++)
+                    {
+                        int i = y * logical + x, c = px[i];
+                        int a = (c >> 24) & 255;
+                        if (a < 128) { px[i] = 0; continue; }
+                        // colors that were blended with a soft edge are un-blended first, so edges don't go dark
+                        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                        if (a < 255) { r = Math.Min(255, r * 255 / a); g = Math.Min(255, g * 255 / a); b = Math.Min(255, b * 255 / a); }
+                        int d = (bayer[(y & 3) * 4 + (x & 3)] - 8) * 3;   // a light ordered dither, like old paint programs
+                        px[i] = Nearest(r + d, g + d, b + d).ToArgb();
+                    }
+                System.Runtime.InteropServices.Marshal.Copy(px, 0, data.Scan0, px.Length);
+                small.UnlockBits(data);
+                return Scale(small, size, true);
+            }
+        }
+        static Color Nearest(int r, int g, int b)
+        {
+            Color best = vga[0]; int bd = int.MaxValue;
+            foreach (var c in vga)
+            {
+                int dr = c.R - r, dg = c.G - g, db = c.B - b;
+                int dd = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                if (dd < bd) { bd = dd; best = c; }
+            }
+            return best;
+        }
+        static Bitmap Scale(Image img, int size, bool blocky)
+        {
+            var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(b))
+            {
+                g.InterpolationMode = blocky || img.Width == size ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(img, new Rectangle(0, 0, size, size));
+            }
+            return b;
+        }
+        /// <summary>The same for a Windows icon (the icon is disposed).</summary>
+        public static Bitmap Era(Icon ic, int logical)
+        {
+            if (ic == null) return null;
+            try { using (ic) using (var b = ic.ToBitmap()) return Era(b, logical); }
+            catch { return null; }
+        }
+
         /// <summary>Forgets loaded pictures (after the icon folder changes).</summary>
         public static void Reset() { cache.Clear(); icons.Clear(); Classic.Reset(); }
 
@@ -1233,8 +1324,9 @@ namespace Retro95
         /// <summary>The shortcut arrow in the corner of an icon.</summary>
         public static void DrawShortcut(Graphics g, Rectangle r, bool large)
         {
-            int sz = (large ? 14 : 8) * Look.S;
-            var b = Get("shortcut", 16 * (large ? 2 : 1) * Look.S);
+            // a shortcut arrow from the user's own Windows 95 files is drawn for a 32-pixel icon; the built-in ones are 1:1 pixel art
+            Bitmap b = Classic.Get("shortcut", 16 * (large ? 2 : 1) * Look.S);
+            if (b == null) b = Get(large ? "shortcut" : "shortcut_s", 16 * Look.S);
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
             g.PixelOffsetMode = PixelOffsetMode.Half;
             g.DrawImage(b, new Rectangle(r.X, r.Bottom - b.Height, b.Width, b.Height));
