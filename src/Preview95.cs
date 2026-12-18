@@ -50,6 +50,29 @@ namespace Retro95
                 case "snapshot": main = new SnapshotViewer(Environment.GetEnvironmentVariable("RETRO95_IMG")); break;
                 case "datetime": main = new DateTimeProperties(); break;
                 case "volume": main = new VolumeControl(); break;
+                case "logon":
+                    var back = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Prefs.DesktopColor };
+                    main = back; fullScreen = true;
+                    after = delegate { var box = LogonScreen.MakeBox(); box.CenterOn(null); box.Show(back); };
+                    break;
+                case "logonerror":
+                    var back2 = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Prefs.DesktopColor };
+                    main = back2; fullScreen = true;
+                    after = delegate { back2.BeginInvoke((MethodInvoker)delegate { Dialogs.Message(back2, "The Windows password you typed is incorrect.", "Windows Networking", "error"); }); };
+                    break;
+                case "shutdownscreen": main = new ShutdownScreen(); fullScreen = true; break;
+                case "shutdown":
+                    var back3 = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Prefs.DesktopColor };
+                    main = back3; fullScreen = true;
+                    after = delegate { back3.BeginInvoke((MethodInvoker)delegate { Dialogs.ShutDown(); }); };
+                    break;
+                case "help":
+                    var back4 = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen.Bounds, BackColor = Prefs.DesktopColor };
+                    main = back4; fullScreen = true;
+                    after = delegate { back4.BeginInvoke((MethodInvoker)delegate { Dialogs.HelpTopics(null); }); };
+                    break;
+                case "mplayer": main = new MediaPlayer(""); break;
+                case "sndrec": main = new SoundRecorder(""); break;
                 case "system": main = new SystemProperties(); break;
                 case "tour": main = new Tour(); after = delegate { int n = int.Parse(Environment.GetEnvironmentVariable("RETRO95_STEP") ?? "0"); for (int i = 0; i < n; i++) ((IButtonControl)((Form)main).AcceptButton).PerformClick(); }; break;
                 case "startpins":
@@ -88,6 +111,12 @@ namespace Retro95
                         break;
                     }
                     if (what.StartsWith("system:")) { main = new SystemProperties(what.Substring(7)); break; }
+                    if (what.StartsWith("display:"))
+                    {
+                        main = new DisplayProperties(); int tab = int.Parse(what.Substring(8));
+                        after = delegate { foreach (Control c in main.Controls) { var tc = c as TabControl; if (tc != null) tc.SelectedIndex = tab; } };
+                        break;
+                    }
                     main = new Explorer(Shell.MyComputer, false); break;
             }
             var t = new Timer { Interval = 2500 };

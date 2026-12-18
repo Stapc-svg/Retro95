@@ -47,13 +47,23 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   program shows as that program, plus *Windows Apps* for Store apps), Favorites (your Favorites folder: folders
   open as submenus, web links open in Internet Explorer), Documents (recent files), Settings,
   Find, Help (the Retro95 Tour, Help Topics, About), Run, Close Shell (quit Retro95 and get the Windows 11 taskbar back),
-  Log Off *your name* (asks first, then signs you out of Windows) and Shut Down. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel. Right-click any program in the Start menu (or a file in Explorer) and choose *Pin to Start menu* to put it at the top of the Start menu. The Programs menu is read in the background, so it opens at once
+  Lock Computer, Log Off *your name* (asks first, then signs you out of Windows) and Shut Down (with the 1995
+  "Please wait while your computer shuts down." screen, a blue sky with clouds). *Suspend* can be added in
+  *Control Panel → Power*. Menus too long for the screen get a 1995 scroll bar and scroll with the mouse wheel. Right-click any program in the Start menu (or a file in Explorer) and choose *Pin to Start menu* to put it at the top of the Start menu. The Programs menu is read in the background, so it opens at once
 - A tour for new users (opens the first time Retro95 starts, and from *Start → Help → Retro95 Tour*): one page
   for each part of the shell, with a little picture, a blinking red frame around the real Start button, taskbar,
   tray or desktop icons, and a *Show Me* button
-- All of Retro95's own programs (Internet Explorer, Explorer, Notepad, Write, Paint, Calculator, Mines, Screenshot,
-  Volume Control, Control Panel, System Properties, Close Program, the tour) are pinned to the top of the Start menu.
-  Right-click one to unpin it; *Taskbar Properties → Start Menu Programs* pins or unpins them all
+- All of Retro95's own programs (Internet Explorer, Explorer, Notepad, WordPad, Paint, Calculator, Mines, Screenshot,
+  Media Player, Sound Recorder, Volume Control, Desktop Themes, Control Panel, System Properties, Close Program,
+  the tour) are in one folder: *Start → Programs → Retro95*. *Accessories* has them the 1995 way too (Games,
+  Multimedia, System Tools). *Taskbar Properties → Start Menu Programs* can still pin them all to the top of the Start menu
+- **Lock Computer** (Start menu): the 1995 "Welcome to Windows" box over the desktop color. Type your Windows
+  password; a wrong one gets the 1995 "The Windows password you typed is incorrect." message. Windows itself
+  checks the password. Cancel (or an account that signs in only with a PIN) uses the Windows 11 lock screen.
+  It can also show when Retro95 starts (*Taskbar Properties → Classic Look*). It is a look, not extra security:
+  for real protection lock with Windows+L
+- Help Topics like 1995: Contents with books, Index and Find tabs, and a topic window with Help Topics, Back
+  and Options
 - Desktop with My Computer, My Documents and Recycle Bin icons (the bin shows when
   it's full), plus your real desktop files. You can drag and drop, rename and use the
   right-click menu. Colour, wallpaper and pattern come from Display Properties
@@ -84,7 +94,9 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
   change the volume (with the volume keys, the speaker pop-up or Volume Control), error and question sounds,
   and swishes for minimize, maximize and restore. Turn each one on or off in *Control Panel → Sounds*, or put
   your own `.wav` files in `%APPDATA%\Retro95\Sounds`
-- Click the speaker by the clock for the 1995 volume pop-up (slider and Mute); double-click it for Volume Control
+- Click the speaker by the clock for the 1995 volume pop-up (the sloped slider and Mute); double-click it for
+  Volume Control: a column for the speakers and one for every program playing sound, each with Balance, Volume
+  (with tick marks) and Mute, a level meter, and the sound card's name in the status bar
 - Gradient title bars (optional)
 - A full 1995 window frame (grey, raised, square corners) around other apps' windows. Clicks go straight
   through it, so you can still resize windows by their edges
@@ -98,23 +110,34 @@ wearing the 1995 frame and title bar. The owner's own files and programs are blu
 |---|---|
 | Windows Explorer | My Computer, folders, Control Panel and the real Recycle Bin. Large/small icon, list and detail views, a folder tree ("Explore"), an address box, cut/copy/paste (works with Windows 11 Explorer too), drag and drop, rename, delete to the Recycle Bin, New folder/shortcut/file, Send To and Properties |
 | Notepad | Word wrap, font, find & replace, time/date (F5), print |
-| Write | Rich text: fonts, bold/italic/underline, colour, alignment, bullets, pictures, RTF/TXT, print |
+| WordPad | Rich text with the 1995 toolbar, format bar (font, size, bold/italic/underline, the 16-color list, alignment, bullets) and ruler; pictures, date and time, print preview, RTF/TXT |
+| Media Player | Plays sound and video (.wav, .mp3, .mid, .avi, .wmv, .mp4…) with the 1995 controls: the slider with its time scale, Play/Pause, Stop, Eject, Previous/Next mark, Rewind, Fast Forward, Start/End Selection, Auto Repeat. Videos play inside the window |
+| Sound Recorder | Records from the microphone (the red button), plays, and shows the sound as the green line on black. Effects: louder, quieter, faster, slower, echo, reverse. Insert or mix another file, delete before or after the current position. Saves .wav |
 | Paint | Pencil, brush, airbrush, fill, text, line, curve, shapes, selection, zoom, flip/rotate/stretch, colour box, undo/redo. Saves BMP/PNG/JPG/GIF and can set the picture as your wallpaper |
-| Calculator | Standard calculator with memory, works from the keyboard |
+| Calculator | Standard calculator with memory, works from the keyboard. Blue number keys, red operator and memory keys, dark red Back/CE/C, like 1995 |
 | Mines | Beginner/intermediate/expert/custom boards, question marks and best times |
 | Run, Find | Run box with history. Find searches programs and settings first, then the Windows search index (instant for your own files), then every folder, your user folder first. Several words find names with all of them, in any order |
-| Control Panel | 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
+| Control Panel | The 1995 tabs, as they looked: Mouse Buttons (right- or left-handed with the mouse picture, double-click speed and the jack-in-the-box test), Keyboard Speed (repeat delay, repeat rate, the blinking cursor), Regional Settings with the world map, Accessibility (StickyKeys, FilterKeys, ToggleKeys with their pictures and Settings buttons), Power (power management, power status, battery meter, Suspend on the Start menu). And 1995 settings windows for everything in Windows 11 Settings: Mouse, Keyboard, Sounds (events, speakers, microphones), Power (schemes, screen and sleep times, battery), Network (adapters, Wi-Fi), Bluetooth & Devices (Bluetooth, printers, AutoPlay), Personalization (dark mode, transparency, accent color), Add/Remove Programs (uninstall, startup programs), Users, Regional Settings (formats, languages, time zone), Game Controllers (Game Mode, Game Bar), Accessibility (StickyKeys, FilterKeys, MouseKeys, animations, cursor width), Privacy & Security (app permissions, advertising ID), Windows Update (history) and System (screen resolution, brightness, storage, notifications, Snap, clipboard history). Settings that a normal program can't change, or that only Windows 11 has, open the matching Windows 11 page. Opening Windows' Settings app, `ms-settings:` links or `.cpl` files opens the 1995 window when there is one |
 | Internet Explorer | A 1995-style web browser: menus, big toolbar buttons (Back, Forward, Stop, Refresh, Home, Search, Favorites, History, Print, Font), a globe that turns while pages load, the Address bar (type an address, or words to search), a status bar, Favorites from your real Favorites folder (Ctrl+D adds one), Full Screen (F11), text size, View Source (opens in Notepad) and Internet Options (home page, search engine, clear history, cookies and temporary files). Pages are drawn by Microsoft Edge WebView2, which comes with Windows 11, so today's websites work. Open it from the desktop (*The Internet*), *Start → Programs*, or type an address or `iexplore` in Run |
-| Display / Taskbar Properties | Background, screen saver, appearance and settings, and taskbar options |
+| Display / Taskbar Properties | Background, Screen Saver, Appearance, **Plus!** (change the desktop icons, show window contents while dragging, smooth fonts, all-color icons, stretch the wallpaper, your own Start menu banner) and **Settings** (color palette, the *Desktop area* slider that changes the screen size and asks "keep this setting?", font size). And taskbar options |
+| Open / Save As | Every Retro95 program uses the 1995 boxes: "Look in" with the folder chain, Up One Level, Create New Folder, List and Details, "Files of type" |
 | Desktop Themes | Pick a theme and see it in a little monitor (its wallpaper, a window in its colors, the taskbar), hear its sounds, and choose which parts to use |
 
 <p>
 <img src="docs/paint.png" width="49%" alt="Paint">
-<img src="docs/write.png" width="49%" alt="Write">
+<img src="docs/write.png" width="49%" alt="WordPad">
 </p>
 <p>
 <img src="docs/themes.png" width="49%" alt="Desktop Themes">
 <img src="docs/pointers.png" width="41%" alt="Mouse Properties: pixel-art pointers">
+</p>
+<p>
+<img src="docs/mplayer.png" width="49%" alt="Media Player">
+<img src="docs/sndrec.png" width="34%" alt="Sound Recorder">
+</p>
+<p>
+<img src="docs/logon.png" width="49%" alt="Welcome to Windows">
+<img src="docs/shutdown.png" width="49%" alt="Please wait while your computer shuts down">
 </p>
 <p>
 <img src="docs/display.png" width="49%" alt="Display Properties">
@@ -152,6 +175,12 @@ after it: `logo.png` (the Start button), `banner.png` (the Start menu's side ban
 `computer.ico` and so on (`.ico`, `.png`, `.bmp` or `.gif`; magenta is see-through in `.bmp`).
 Press **Check** to see how many were found. Icons in the taskbar and Start menu change straight
 away; other windows change when you open them again.
+
+**The Windows 95 Start menu banner and logo.** Retro95 can't include Microsoft's Windows 95 logo or the
+"Windows 95" banner of the Start menu, because they are Microsoft's trademarks. If you have them, use your own
+copy: *Display Properties → Plus! → Start Menu Banner...* puts your picture down the side of the Start menu
+(a tall, narrow picture), and a `logo.png` in the icon folder replaces the Start button's picture. The desktop
+icons can be changed the same way (*Plus! → Change Icon...*).
 
 ## Download
 

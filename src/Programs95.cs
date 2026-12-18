@@ -287,18 +287,21 @@ namespace Retro95
         {
             var l = All(); l.RemoveAll(kv => kv.Value.Equals(key, StringComparison.OrdinalIgnoreCase)); Save(l);
         }
-        /// <summary>Retro95's own programs: name, key, icon. They're pinned to the Start menu out of the box.</summary>
+        /// <summary>Retro95's own programs: name, key, icon. They live in Start > Programs > Retro95 (and can be pinned).</summary>
         public static readonly string[][] ShellApps =
         {
             new[] { "Internet Explorer", "retro:iexplore", "globe" },
             new[] { "Windows Explorer", "retro:explorer", "explorer" },
             new[] { "Notepad", "retro:notepad", "notepad" },
-            new[] { "Write", "retro:write", "write" },
+            new[] { "WordPad", "retro:wordpad", "write" },
             new[] { "Paint", "retro:paint", "paint" },
             new[] { "Calculator", "retro:calc", "calc" },
             new[] { "Mines", "retro:mines", "mines" },
             new[] { "Screenshot", "retro:snapshot", "image" },
+            new[] { "Media Player", "retro:mplayer", "mplayer" },
+            new[] { "Sound Recorder", "retro:sndrec", "sndrec" },
             new[] { "Volume Control", "retro:volume", "sound" },
+            new[] { "Desktop Themes", "retro:themes", "themes" },
             new[] { "Control Panel", "retro:control", "control" },
             new[] { "System Properties", "retro:system", "system" },
             new[] { "Close Program", "retro:closeprogram", "app" },
@@ -308,6 +311,7 @@ namespace Retro95
         /// <summary>The 1995 icon of a Retro95 program key ("retro:notepad"), or null.</summary>
         public static string ShellIcon(string key)
         {
+            if (key.Equals("retro:write", StringComparison.OrdinalIgnoreCase)) return "write";   // pinned before WordPad got its 1995 name
             foreach (var a in ShellApps) if (a[1].Equals(key, StringComparison.OrdinalIgnoreCase)) return a[2];
             return null;
         }

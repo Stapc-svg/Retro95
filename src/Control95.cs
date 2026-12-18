@@ -391,5 +391,71 @@ namespace Retro95
         }
         public static void SetVolume(float v) { var ep = Endpoint(); if (ep != null) ep.SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, v)), IntPtr.Zero); }
         public static void SetMute(bool m) { var ep = Endpoint(); if (ep != null) ep.SetMute(m, IntPtr.Zero); }
+
+        /// <summary>Left/right balance of the speakers: -1 all left, 0 middle, +1 all right (false when there aren't two channels).</summary>
+        public static bool GetBalance(out float balance)
+        {
+            balance = 0;
+            var ep = Endpoint();
+            if (ep == null) return false;
+            try
+            {
+                int n; if (ep.GetChannelCount(out n) != 0 || n < 2) return false;
+                float l, r; ep.GetChannelVolumeLevelScalar(0, out l); ep.GetChannelVolumeLevelScalar(1, out r);
+                balance = Balance.Of(l, r);
+                return true;
+            }
+            catch { return false; }
+        }
+        public static void SetBalance(float balance)
+        {
+            var ep = Endpoint();
+            if (ep == null) return;
+            try
+            {
+                int n; if (ep.GetChannelCount(out n) != 0 || n < 2) return;
+                float l, r; ep.GetChannelVolumeLevelScalar(0, out l); ep.GetChannelVolumeLevelScalar(1, out r);
+                float m = Math.Max(l, r);
+                ep.SetChannelVolumeLevelScalar(0, Balance.Left(m, balance), IntPtr.Zero);
+                ep.SetChannelVolumeLevelScalar(1, Balance.Right(m, balance), IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioMeterInformation { [PreserveSig] int GetPeakValue(out float peak); }
+        static IAudioMeterInformation meter;
+        /// <summary>How loud the sound playing right now is, 0 to 1 (for the level meter).</summary>
+        public static float Peak()
+        {
+            if (!Native.IsWindows) return 0;
+            try
+            {
+                if (meter == null)
+                {
+                    var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+                    IMMDevice dev;
+                    if (en.GetDefaultAudioEndpoint(0, 1, out dev) != 0 || dev == null) return 0;
+                    var iid = typeof(IAudioMeterInformation).GUID;
+                    object o;
+                    if (dev.Activate(ref iid, 0x17, IntPtr.Zero, out o) != 0) return 0;
+                    meter = o as IAudioMeterInformation;
+                }
+                float p; return meter != null && meter.GetPeakValue(out p) == 0 ? p : 0;
+            }
+            catch { meter = null; return 0; }
+        }
+    }
+
+    /// <summary>Turning two channel volumes into a balance and back.</summary>
+    internal static class Balance
+    {
+        public static float Of(float l, float r)
+        {
+            if (Math.Abs(l - r) < 0.001f || Math.Max(l, r) <= 0) return 0;
+            return r > l ? 1 - l / r : -(1 - r / l);
+        }
+        public static float Left(float master, float b) { return master * (b > 0 ? 1 - b : 1); }
+        public static float Right(float master, float b) { return master * (b < 0 ? 1 + b : 1); }
     }
 }

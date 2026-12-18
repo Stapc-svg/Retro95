@@ -115,7 +115,7 @@ namespace Retro95
 
         void Open()
         {
-            using (var d = new OpenFileDialog { Filter = "Text Documents (*.txt)|*.txt|All Files (*.*)|*.*", Title = "Open" })
+            using (var d = new OpenFile95 { Filter = "Text Documents (*.txt)|*.txt|All Files (*.*)|*.*", Title = "Open" })
                 if (d.ShowDialog(this) == DialogResult.OK) Load2(d.FileName);
         }
 
@@ -123,7 +123,7 @@ namespace Retro95
         {
             if (file == null || ask)
             {
-                using (var d = new SaveFileDialog { Filter = "Text Documents (*.txt)|*.txt|All Files (*.*)|*.*", Title = "Save As", FileName = file == null ? "Untitled.txt" : Path.GetFileName(file) })
+                using (var d = new SaveFile95 { Filter = "Text Documents (*.txt)|*.txt|All Files (*.*)|*.*", Title = "Save As", FileName = file == null ? "Untitled.txt" : Path.GetFileName(file) })
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return false;
                     file = d.FileName;
@@ -290,7 +290,7 @@ namespace Retro95
             tools.Items.AddRange(new ToolStripItem[] {
                 ToolButton("new", "New", delegate { New(); }), ToolButton("open", "Open", delegate { Open(); }), ToolButton("save", "Save", delegate { Save(false); }),
                 new ToolStripSeparator(),
-                ToolButton("printer", "Print", delegate { Print(); }), ToolButton("find", "Find", delegate { new FindDialog(doc, false).Show(this); }),
+                ToolButton("printer", "Print", delegate { Print(); }), ToolButton("preview", "Print Preview", delegate { PrintPreview(); }), ToolButton("find", "Find", delegate { new FindDialog(doc, false).Show(this); }),
                 new ToolStripSeparator(),
                 ToolButton("cut", "Cut", delegate { doc.Cut(); }), ToolButton("copy", "Copy", delegate { doc.Copy(); }), ToolButton("paste", "Paste", delegate { doc.Paste(); }), ToolButton("undo", "Undo", delegate { doc.Undo(); }),
                 new ToolStripSeparator(),
@@ -313,11 +313,14 @@ namespace Retro95
             right = ToolButton("aright", "Align Right", delegate { doc.SelectionAlignment = HorizontalAlignment.Right; SyncFormat(); });
             bullets = ToolButton("bullets", "Bullets", delegate { doc.SelectionBullet = !doc.SelectionBullet; SyncFormat(); });
             format.Items.AddRange(new ToolStripItem[] { fontBox, sizeBox, new ToolStripSeparator(), bold, italic, underline,
-                ToolButton("color", "Color", delegate { using (var cd = new ColorDialog { Color = doc.SelectionColor }) if (cd.ShowDialog(this) == DialogResult.OK) doc.SelectionColor = cd.Color; }),
+                ColorButton(),
                 new ToolStripSeparator(), left, center, right, new ToolStripSeparator(), bullets });
 
             status = MakeStatus();
             status.Items.Add(Pane("For Help, press F1", true));
+            ruler = new Ruler(doc);
+            doc.SelectionChanged += delegate { ruler.Invalidate(); };
+            doc.HScroll += delegate { ruler.Invalidate(); };
 
             var menu = MakeMenu(this);
             AddMenu(menu, "&File",
@@ -327,6 +330,8 @@ namespace Retro95
                 Item("Save &As...", Keys.None, delegate { Save(true); }),
                 new ToolStripSeparator(),
                 Item("&Print...", Keys.Control | Keys.P, delegate { Print(); }),
+                Item("Print Pre&view", Keys.None, delegate { PrintPreview(); }),
+                Item("Page Set&up...", Keys.None, delegate { using (var d = new PageSetupDialog { Document = printDoc }) d.ShowDialog(this); }),
                 new ToolStripSeparator(),
                 Item("E&xit", Keys.None, delegate { Close(); }));
             AddMenu(menu, "&Edit",
@@ -343,12 +348,13 @@ namespace Retro95
             AddMenu(menu, "&View",
                 new ToolStripMenuItem("&Toolbar", null, (s, e) => { tools.Visible = !tools.Visible; ((ToolStripMenuItem)s).Checked = tools.Visible; }) { Checked = true },
                 new ToolStripMenuItem("&Format Bar", null, (s, e) => { format.Visible = !format.Visible; ((ToolStripMenuItem)s).Checked = format.Visible; }) { Checked = true },
+                new ToolStripMenuItem("&Ruler", null, (s, e) => { ruler.Visible = !ruler.Visible; ((ToolStripMenuItem)s).Checked = ruler.Visible; }) { Checked = true },
                 new ToolStripMenuItem("&Status Bar", null, (s, e) => { status.Visible = !status.Visible; ((ToolStripMenuItem)s).Checked = status.Visible; }) { Checked = true });
             AddMenu(menu, "&Insert",
                 Item("&Date and Time...", Keys.None, delegate { var s = Dialogs.Input(this, "Date and Time", "Available formats:", DateTime.Now.ToString("F")); if (s != null) doc.SelectedText = s; }),
                 Item("&Picture...", Keys.None, delegate
                 {
-                    using (var d = new OpenFileDialog { Filter = "Pictures|*.bmp;*.png;*.jpg;*.gif" })
+                    using (var d = new OpenFile95 { Filter = "Pictures|*.bmp;*.png;*.jpg;*.gif" })
                         if (d.ShowDialog(this) == DialogResult.OK)
                             try { var old = Clipboard.GetDataObject(); using (var img = Image.FromFile(d.FileName)) { Clipboard.SetImage(img); doc.Paste(); } if (old != null) Clipboard.SetDataObject(old); } catch { }
                 }));
@@ -360,9 +366,13 @@ namespace Retro95
                     var s = Dialogs.Input(this, "Paragraph", "Left indent (pixels):", doc.SelectionIndent.ToString());
                     int n; if (s != null && int.TryParse(s, out n)) doc.SelectionIndent = n;
                 }));
-            AddMenu(menu, "&Help", Item("&About Write", Keys.None, delegate { Dialogs.About(this); }));
+            AddMenu(menu, "&Help",
+                Item("&Help Topics", Keys.None, delegate { Dialogs.HelpTopics(this); }),
+                new ToolStripSeparator(),
+                Item("&About WordPad", Keys.None, delegate { Dialogs.About(this); }));
 
             Controls.Add(doc);
+            Controls.Add(ruler);
             Controls.Add(format);
             Controls.Add(tools);
             Controls.Add(status);
@@ -375,7 +385,37 @@ namespace Retro95
             SyncFormat();
         }
 
-        void UpdateTitle() { Text = (file == null ? "Document" : Path.GetFileName(file)) + " - Write"; }
+        void UpdateTitle() { Text = (file == null ? "Document" : Path.GetFileName(file)) + " - WordPad"; }
+
+        readonly Ruler ruler;
+
+        /// <summary>The format bar's color button: a list of the 16 colors, like WordPad's.</summary>
+        ToolStripItem ColorButton()
+        {
+            var b = new ToolStripDropDownButton { DisplayStyle = ToolStripItemDisplayStyle.Image, Image = Icons.Get("color", false), ToolTipText = "Color", ShowDropDownArrow = false };
+            var names = new[] { "Black", "Maroon", "Green", "Olive", "Navy", "Purple", "Teal", "Gray", "Silver", "Red", "Lime", "Yellow", "Blue", "Fuchsia", "Aqua", "White" };
+            var cols = new[] { Color.Black, Color.FromArgb(128, 0, 0), Color.FromArgb(0, 128, 0), Color.FromArgb(128, 128, 0), Color.FromArgb(0, 0, 128), Color.FromArgb(128, 0, 128), Color.FromArgb(0, 128, 128), Color.FromArgb(128, 128, 128),
+                Color.FromArgb(192, 192, 192), Color.Red, Color.Lime, Color.Yellow, Color.Blue, Color.Fuchsia, Color.Aqua, Color.White };
+            var auto = new ToolStripMenuItem("Automatic", null, delegate { doc.SelectionColor = SystemColors.WindowText; });
+            b.DropDownItems.Add(auto);
+            for (int i = 0; i < names.Length; i++)
+            {
+                var c = cols[i];
+                var swatch = new Bitmap(Look.P(24), Look.P(12));
+                using (var g = Graphics.FromImage(swatch)) { g.Clear(c); g.DrawRectangle(Pens.Black, 0, 0, swatch.Width - 1, swatch.Height - 1); }
+                var it = new ToolStripMenuItem(names[i], swatch, delegate { doc.SelectionColor = c; });
+                it.ImageScaling = ToolStripItemImageScaling.None;
+                b.DropDownItems.Add(it);
+            }
+            b.DropDownOpening += delegate { foreach (ToolStripItem it in b.DropDownItems) { var m = it as ToolStripMenuItem; if (m == null) continue; int k = Array.IndexOf(names, m.Text); m.Checked = k >= 0 && cols[k].ToArgb() == doc.SelectionColor.ToArgb(); } };
+            return b;
+        }
+
+        void PrintPreview()
+        {
+            using (var d = new PrintPreviewDialog { Document = printDoc, Width = Look.P(640), Height = Look.P(520), Text = "Print Preview - WordPad" })
+                try { d.ShowDialog(this); } catch (Exception ex) { Dialogs.Message(this, ex.Message, "Print Preview", "error"); }
+        }
 
         void ApplyFont()
         {
@@ -418,19 +458,19 @@ namespace Retro95
                 else doc.Text = File.ReadAllText(path);
                 file = path; dirty = false; UpdateTitle();
             }
-            catch (Exception ex) { Dialogs.Message(this, "Cannot open " + path + ".\n\n" + ex.Message, "Write", "error"); }
+            catch (Exception ex) { Dialogs.Message(this, "Cannot open " + path + ".\n\n" + ex.Message, "WordPad", "error"); }
         }
         void Open()
         {
             if (!AskSave()) return;
-            using (var d = new OpenFileDialog { Filter = "Rich Text Format (*.rtf)|*.rtf|Text Documents (*.txt)|*.txt|All Documents (*.*)|*.*" })
+            using (var d = new OpenFile95 { Filter = "Rich Text Format (*.rtf)|*.rtf|Text Documents (*.txt)|*.txt|All Documents (*.*)|*.*" })
                 if (d.ShowDialog(this) == DialogResult.OK) Load2(d.FileName);
         }
         bool Save(bool ask)
         {
             if (file == null || ask)
             {
-                using (var d = new SaveFileDialog { Filter = "Rich Text Format (*.rtf)|*.rtf|Text Document (*.txt)|*.txt", FileName = file == null ? "Document.rtf" : Path.GetFileName(file) })
+                using (var d = new SaveFile95 { Filter = "Rich Text Format (*.rtf)|*.rtf|Text Document (*.txt)|*.txt", FileName = file == null ? "Document.rtf" : Path.GetFileName(file) })
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return false;
                     file = d.FileName;
@@ -442,12 +482,12 @@ namespace Retro95
                 else doc.SaveFile(file, RichTextBoxStreamType.RichText);
                 dirty = false; UpdateTitle(); return true;
             }
-            catch (Exception ex) { Dialogs.Message(this, "Cannot save " + file + ".\n\n" + ex.Message, "Write", "error"); return false; }
+            catch (Exception ex) { Dialogs.Message(this, "Cannot save " + file + ".\n\n" + ex.Message, "WordPad", "error"); return false; }
         }
         bool AskSave()
         {
             if (!dirty) return true;
-            var r = Dialogs.YesNoCancel(this, "Save changes to " + (file == null ? "Document" : Path.GetFileName(file)) + "?", "Write");
+            var r = Dialogs.YesNoCancel(this, "Save changes to " + (file == null ? "Document" : Path.GetFileName(file)) + "?", "WordPad");
             if (r == DialogResult.Cancel) return false;
             return r == DialogResult.No || Save(false);
         }
@@ -475,7 +515,100 @@ namespace Retro95
         }
     }
 
+    /// <summary>WordPad's ruler: inches on a white strip, with the left indent and right margin marks.</summary>
+    internal class Ruler : Control
+    {
+        readonly RichTextBox doc;
+        public Ruler(RichTextBox d)
+        {
+            doc = d; Dock = DockStyle.Top; Height = Look.P(26);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; int s = Look.S;
+            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, ClientRectangle);
+            int dpi; using (var gg = CreateGraphics()) dpi = (int)gg.DpiX;
+            int x0 = Look.P(4) + Look.P(2);                  // where the text starts inside the document box
+            int width = Math.Max(dpi, doc.ClientSize.Width);
+            var strip = new Rectangle(x0, Look.P(4), width, Look.P(14));
+            using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, strip);
+            Look.Sunken(g, Rectangle.Inflate(strip, s, s));
+            int ticks = width * 8 / dpi;
+            for (int i = 1; i <= ticks; i++)
+            {
+                int x = x0 + i * dpi / 8;
+                if (i % 8 == 0)
+                    Look.Text(g, (i / 8).ToString(), Look.UI, Color.Black, new Rectangle(x - Look.P(10), strip.Y, Look.P(20), strip.Height), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                else using (var p = new Pen(Color.Black, s)) { int h = i % 4 == 0 ? Look.P(4) : Look.P(2); g.DrawLine(p, x, strip.Y + strip.Height / 2 - h / 2, x, strip.Y + strip.Height / 2 + h / 2); }
+            }
+            // the left indent (two small triangles) and the right margin
+            int li = x0 + doc.SelectionIndent, fi = li + doc.SelectionHangingIndent * 0;
+            Mark(g, fi, strip.Y, true);
+            Mark(g, li, strip.Bottom, false);
+            int ri = x0 + width - doc.SelectionRightIndent - Look.P(2);
+            Mark(g, ri, strip.Bottom, false);
+        }
+        void Mark(Graphics g, int x, int y, bool down)
+        {
+            int s = Look.S, h = Look.P(4);
+            var pts = down ? new[] { new Point(x - h, y - h), new Point(x + h, y - h), new Point(x, y) } : new[] { new Point(x, y - h), new Point(x + h, y), new Point(x - h, y) };
+            using (var b = new SolidBrush(Look.Face)) g.FillPolygon(b, pts);
+            using (var p = new Pen(Color.Black, s)) g.DrawPolygon(p, pts);
+        }
+    }
+
     // ---------------- Calculator ----------------
+    /// <summary>A calculator key: a 1995 push button whose label keeps its color (Windows' own buttons only draw black).</summary>
+    internal class CalcKey : Control
+    {
+        bool down, inside;
+        public CalcKey(string text, Color color)
+        {
+            Text = text; ForeColor = color; Font = Look.UI;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var r = new Rectangle(0, 0, Width, Height);
+            using (var b = new SolidBrush(Look.Face)) g.FillRectangle(b, r);
+            bool pressed = down && inside;
+            if (pressed) Look.Pressed(g, r, Look.S); else Look.Raised(g, r);
+            int o = pressed ? Look.S : 0;
+            Look.Text(g, Text, Look.UI, ForeColor, new Rectangle(o, o, Width, Height), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { down = inside = true; Capture = true; Invalidate(); } }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!down) return;
+            bool i = ClientRectangle.Contains(e.Location);
+            if (i != inside) { inside = i; Invalidate(); }
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            bool fire = down && inside;
+            down = false; Capture = false; Invalidate();
+            base.OnMouseUp(e);
+        }
+        protected override void OnClick(EventArgs e)
+        {
+            if (!ClientRectangle.Contains(PointToClient(Cursor.Position))) return;
+            base.OnClick(e);
+        }
+        /// <summary>Shows the key going down and up (when it was pressed on the keyboard).</summary>
+        public void Flash()
+        {
+            down = inside = true; Invalidate(); Update();
+            var t = new Timer { Interval = 90 };
+            t.Tick += delegate { t.Stop(); t.Dispose(); down = false; Invalidate(); };
+            t.Start();
+        }
+    }
+
     internal class Calculator : Window95
     {
         readonly Label display;
@@ -513,9 +646,11 @@ namespace Retro95
             memLabel = new Label { Text = "", Font = Look.UI, TextAlign = ContentAlignment.MiddleCenter, BorderStyle = BorderStyle.Fixed3D, Location = new Point(x0 + Look.P(2), y1 + Look.P(2)), Size = new Size(Look.P(28), Look.P(24)) };
             Controls.Add(memLabel);
             int xr = x0 + Look.P(48);
-            Add("Backspace", xr, y1, Look.P(62), bh, Color.Red, delegate { Back(); });
-            Add("CE", xr + Look.P(64), y1, Look.P(62), bh, Color.Red, delegate { entry = "0"; fresh = true; error = false; Show2(); });
-            Add("C", xr + Look.P(128), y1, Look.P(62), bh, Color.Red, delegate { Clear(); });
+            // 1995 colors: dark red for Back/CE/C, red for memory and operators, blue for digits and functions
+            var darkRed = Color.FromArgb(128, 0, 0);
+            Add("Back", xr, y1, Look.P(62), bh, darkRed, delegate { Back(); });
+            Add("CE", xr + Look.P(64), y1, Look.P(62), bh, darkRed, delegate { entry = "0"; fresh = true; error = false; Show2(); });
+            Add("C", xr + Look.P(128), y1, Look.P(62), bh, darkRed, delegate { Clear(); });
             string[,] grid = {
                 { "MC", "7", "8", "9", "/", "sqrt" },
                 { "MR", "4", "5", "6", "*", "%" },
@@ -527,7 +662,7 @@ namespace Retro95
                     string t = grid[r, c];
                     int x = c == 0 ? x0 : xr + (c - 1) * (bw + gap) + (c >= 1 ? 0 : 0);
                     int y = y1 + (r + 1) * (bh + gap) + Look.P(4);
-                    Color col = c == 0 || "/*-+=".Contains(t) ? Color.Red : Color.Blue;
+                    Color col = c == 0 || t == "/" || t == "*" || t == "-" || t == "+" || t == "=" ? Color.Red : Color.Blue;
                     if (c == 0) Add(t, x, y, bw, bh, col, delegate { Mem(t); });
                     else Add(t, x, y, bw, bh, col, delegate { Press(t); });
                 }
@@ -538,7 +673,8 @@ namespace Retro95
         int bottom;
         void Add(string t, int x, int y, int w, int h, Color c, EventHandler click)
         {
-            var b = new Button95(t, click) { Location = new Point(x, y), Size = new Size(w, h), ForeColor = c, TabStop = false };
+            var b = new CalcKey(t, c) { Location = new Point(x, y), Size = new Size(w, h) };
+            b.Click += click;
             Controls.Add(b);
             bottom = Math.Max(bottom, y + h);
         }

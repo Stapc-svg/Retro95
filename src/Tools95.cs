@@ -34,7 +34,7 @@ namespace Retro95
             var cancel = new Button95("Cancel", delegate { Close(); }) { Location = new Point(inner.Right - Look.P(166), inner.Bottom - Look.P(33)) };
             var browse = new Button95("&Browse...", delegate
             {
-                using (var d = new OpenFileDialog { Title = "Browse", Filter = "Programs|*.exe;*.com;*.bat;*.cmd;*.lnk|All Files|*.*" })
+                using (var d = new OpenFile95 { Title = "Browse", Filter = "Programs|*.exe;*.com;*.bat;*.cmd;*.lnk|All Files|*.*" })
                     if (d.ShowDialog(this) == DialogResult.OK) box.Text = d.FileName.Contains(" ") ? "\"" + d.FileName + "\"" : d.FileName;
             }) { Location = new Point(inner.Right - Look.P(85), inner.Bottom - Look.P(33)) };
             Controls.AddRange(new Control[] { ok, cancel, browse });
@@ -481,7 +481,7 @@ namespace Retro95
             g2.Controls.AddRange(new Control[] { tile, center, stretch, fill });
             var browse = new Button95("&Browse...", delegate
             {
-                using (var d = new OpenFileDialog { Title = "Browse", Filter = "Pictures|*.bmp;*.jpg;*.jpeg;*.png;*.gif|All Files|*.*" })
+                using (var d = new OpenFile95 { Title = "Browse", Filter = "Pictures|*.bmp;*.jpg;*.jpeg;*.png;*.gif|All Files|*.*" })
                     if (d.ShowDialog(this) == DialogResult.OK)
                     {
                         wallpaperFiles.Add(d.FileName); wallpapers.Items.Add(Path.GetFileName(d.FileName));
@@ -531,11 +531,13 @@ namespace Retro95
             sample.Gradient = gradient;
             look.Controls.Add(grad);
 
+            // Plus!
+            var plus = new TabPage("Plus!") { BackColor = Look.Face };
+            tabs.TabPages.Insert(3, plus);
+            BuildPlus(plus, tabs.Width);
+
             // Settings
-            set.Controls.Add(new MonitorPreview { Location = new Point((tabs.Width - Look.P(190)) / 2, Look.P(10)), Size = new Size(Look.P(190), Look.P(170)) });
-            var scr = Screen.PrimaryScreen.Bounds;
-            set.Controls.Add(new Label { Text = "Desktop area: " + scr.Width + " by " + scr.Height + " pixels\nRetro95 pixel size: " + Look.S + "x (from your Windows scale setting)", Font = Look.UI, Location = new Point(Look.P(14), Look.P(196)), Size = new Size(tabs.Width - Look.P(30), Look.P(36)) });
-            set.Controls.Add(new Button95("&Windows Display Settings...", delegate { Shell.Launch("ms-settings:display", ""); }) { Location = new Point(Look.P(14), Look.P(240)), Width = Look.P(170) });
+            BuildSettings(set, tabs.Width);
 
             var ok = new Button95("OK", delegate { Apply(); Close(); }) { Location = new Point(inner.Right - Look.P(247), inner.Bottom - Look.P(31)) };
             var cancel = new Button95("Cancel", delegate { Close(); }) { Location = new Point(inner.Right - Look.P(166), inner.Bottom - Look.P(31)) };
@@ -587,8 +589,177 @@ namespace Retro95
             Prefs.Set("Wallpaper", ChosenWallpaper);
             Prefs.Set("WallpaperMode", ChosenMode);
             Prefs.Set("Gradient", gradient);
+            if (plusApply != null) plusApply();
             Shell.SignalReload();
             Invalidate();
+            if (wantedMode != Size.Empty && wantedMode != ScreenModes.Current())
+            {
+                var before = ScreenModes.Current();
+                try
+                {
+                    ScreenModes.Set(wantedMode);
+                    if (!ScreenModes.Confirm(this)) { ScreenModes.Set(before); wantedMode = before; if (modeSlider != null) modeSlider.Value = Math.Max(0, modes.IndexOf(before)); }
+                }
+                catch (Exception ex) { Dialogs.Message(this, ex.Message, "Display Properties", "error"); }
+            }
+        }
+
+        // ---- Settings tab, like 1995: color palette, desktop area slider, font size ----
+        Size wantedMode = Size.Empty;
+        List<Size> modes;
+        Slider95 modeSlider;
+
+        void BuildSettings(TabPage set, int W)
+        {
+            set.Controls.Add(new MonitorPreview { Location = new Point((W - Look.P(190)) / 2, Look.P(8)), Size = new Size(Look.P(190), Look.P(160)) });
+            int y = Look.P(176), half = (W - Look.P(36)) / 2;
+            var pal = new GroupBox { Text = "&Color palette", Font = Look.UI, Location = new Point(Look.P(8), y), Size = new Size(half, Look.P(72)) };
+            var palBox = new ComboBox { Font = Look.UI, DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(Look.P(10), Look.P(18)), Width = half - Look.P(20) };
+            int bpp = Screen.PrimaryScreen.BitsPerPixel;
+            palBox.Items.AddRange(new object[] { "16 Color", "256 Color", "High Color (16 bit)", "True Color (" + (bpp >= 32 ? 32 : 24) + " bit)" });
+            palBox.SelectedIndex = bpp <= 4 ? 0 : bpp <= 8 ? 1 : bpp <= 16 ? 2 : 3;
+            int keep = palBox.SelectedIndex;
+            palBox.SelectedIndexChanged += delegate
+            {
+                if (palBox.SelectedIndex == keep) return;
+                palBox.SelectedIndex = keep;
+                Dialogs.Message(this, "Windows 11 always shows all colors, so the palette can't be changed. Retro95 can draw other programs' icons with only 16 colors: see the Plus! tab.", "Display Properties", "info");
+            };
+            pal.Controls.Add(palBox);
+            var spectrum = new Control { Location = new Point(Look.P(10), Look.P(46)), Size = new Size(half - Look.P(20), Look.P(16)) };
+            spectrum.Paint += (s, e) =>
+            {
+                var r = spectrum.ClientRectangle;
+                int steps = palBox.SelectedIndex == 0 ? 16 : palBox.SelectedIndex == 1 ? 64 : r.Width;
+                for (int i = 0; i < steps; i++)
+                {
+                    int x0 = r.Width * i / steps, x1 = r.Width * (i + 1) / steps;
+                    using (var b = new SolidBrush(Hue(i / (double)steps))) e.Graphics.FillRectangle(b, x0, 0, Math.Max(1, x1 - x0), r.Height);
+                }
+                Look.Sunken(e.Graphics, r);
+            };
+            pal.Controls.Add(spectrum);
+            set.Controls.Add(pal);
+
+            var area = new GroupBox { Text = "&Desktop area", Font = Look.UI, Location = new Point(pal.Right + Look.P(12), y), Size = new Size(half, Look.P(72)) };
+            modes = ScreenModes.List();
+            modes.Reverse();                                   // smallest first: Less ... More
+            var cur = ScreenModes.Current();
+            modeSlider = new Slider95 { Location = new Point(Look.P(30), Look.P(16)), Size = new Size(half - Look.P(60), Look.P(26)), Minimum = 0, Maximum = Math.Max(1, modes.Count - 1), TickFrequency = 1, LargeChange = 1, Ticks = TickSide.After };
+            modeSlider.Value = Math.Max(0, modes.IndexOf(cur));
+            modeSlider.Enabled = modes.Count > 1;
+            area.Controls.Add(new Label { Text = "Less", Font = Look.UI, Location = new Point(Look.P(4), Look.P(20)), Size = new Size(Look.P(26), Look.P(14)) });
+            area.Controls.Add(new Label { Text = "More", Font = Look.UI, Location = new Point(half - Look.P(30), Look.P(20)), Size = new Size(Look.P(28), Look.P(14)) });
+            var areaText = new Label { Font = Look.UI, Location = new Point(Look.P(4), Look.P(48)), Size = new Size(half - Look.P(8), Look.P(14)), TextAlign = ContentAlignment.MiddleCenter };
+            Action showMode = delegate { var m = modes.Count == 0 ? cur : modes[Math.Min(modes.Count - 1, modeSlider.Value)]; areaText.Text = m.Width + " by " + m.Height + " pixels"; };
+            modeSlider.ValueChanged += delegate { showMode(); wantedMode = modes[Math.Min(modes.Count - 1, modeSlider.Value)]; };
+            showMode();
+            area.Controls.Add(modeSlider);
+            area.Controls.Add(areaText);
+            set.Controls.Add(area);
+
+            y += Look.P(80);
+            set.Controls.Add(new Label { Text = "&Font size:", Font = Look.UI, Location = new Point(Look.P(10), y), AutoSize = true });
+            var fonts = new ComboBox { Font = Look.UI, DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(Look.P(10), y + Look.P(16)), Width = W - Look.P(120) };
+            fonts.Items.Add(Look.S <= 1 ? "Small Fonts" : "Large Fonts (" + (Look.S * 100) + "%)");
+            fonts.SelectedIndex = 0; fonts.Enabled = false;
+            set.Controls.Add(fonts);
+            set.Controls.Add(new Button95("C&ustom...", delegate { Shell.Launch("ms-settings:display", ""); }) { Location = new Point(fonts.Right + Look.P(8), y + Look.P(15)) });
+            set.Controls.Add(new Button95("Change Display &Type...", delegate { Shell.Launch("ms-settings:display-advanced", ""); }) { Location = new Point(W - Look.P(172), y + Look.P(48)), Width = Look.P(150) });
+        }
+
+        static Color Hue(double h)
+        {
+            double r = Math.Max(0, Math.Min(1, Math.Abs(h * 6 - 3) - 1)), g = Math.Max(0, Math.Min(1, 2 - Math.Abs(h * 6 - 2))), b = Math.Max(0, Math.Min(1, 2 - Math.Abs(h * 6 - 4)));
+            return Color.FromArgb((int)(r * 255), (int)(g * 255), (int)(b * 255));
+        }
+
+        // ---- Plus! tab: desktop icons and visual settings ----
+        Action plusApply;
+
+        void BuildPlus(TabPage plus, int W)
+        {
+            plus.Controls.Add(new MonitorPreview { Location = new Point((W - Look.P(190)) / 2, Look.P(8)), Size = new Size(Look.P(190), Look.P(104)), Icons = true });
+            var gi = new GroupBox { Text = "Desktop icons", Font = Look.UI, Location = new Point(Look.P(8), Look.P(114)), Size = new Size(W - Look.P(24), Look.P(120)) };
+            var names = new[] { "computer", "network", "recyclefull", "recycle" };
+            var labels = new[] { "My Computer", "Network Neighborhood", "Recycle Bin (full)", "Recycle Bin (empty)" };
+            var list = new ListView { View = View.LargeIcon, Location = new Point(Look.P(10), Look.P(18)), Size = new Size(gi.Width - Look.P(20), Look.P(68)), MultiSelect = false, HideSelection = false, Font = Look.UI, Scrollable = false };
+            var il = new ImageList { ImageSize = new Size(Look.P(32), Look.P(32)), ColorDepth = ColorDepth.Depth32Bit };
+            Action refill = delegate
+            {
+                il.Images.Clear(); list.Items.Clear();
+                for (int i = 0; i < names.Length; i++) { il.Images.Add(Icons.Get(names[i], true)); list.Items.Add(new ListViewItem(labels[i], i)); }
+            };
+            list.LargeImageList = il;
+            refill();
+            if (list.Items.Count > 0) list.Items[0].Selected = true;
+            gi.Controls.Add(list);
+            Func<string> chosen = () => list.SelectedIndices.Count == 0 ? null : names[list.SelectedIndices[0]];
+            gi.Controls.Add(new Button95("C&hange Icon...", delegate
+            {
+                string n = chosen(); if (n == null) return;
+                using (var d = new OpenFile95 { Title = "Change Icon", Filter = "Icons and pictures (*.ico;*.png;*.bmp;*.gif)|*.ico;*.png;*.bmp;*.gif" })
+                    if (d.ShowDialog(this) == DialogResult.OK) { SetIcon(n, d.FileName); refill(); }
+            }) { Location = new Point(gi.Width - Look.P(220), Look.P(90)), Width = Look.P(100) });
+            gi.Controls.Add(new Button95("De&fault Icon", delegate { string n = chosen(); if (n != null) { SetIcon(n, null); refill(); } }) { Location = new Point(gi.Width - Look.P(112), Look.P(90)), Width = Look.P(100) });
+            plus.Controls.Add(gi);
+
+            var gv = new GroupBox { Text = "Visual settings", Font = Look.UI, Location = new Point(Look.P(8), Look.P(238)), Size = new Size(W - Look.P(24), Look.P(124)) };
+            int y = Look.P(18);
+            Func<string, bool, CheckBox> check = (text, on) =>
+            {
+                var c = new CheckBox { Text = text, Font = Look.UI, Checked = on, Location = new Point(Look.P(12), y), Size = new Size(gv.Width - Look.P(24), Look.P(19)) };
+                gv.Controls.Add(c); y += Look.P(20); return c;
+            };
+            var contents = check("Show window &contents while dragging", !OutlineDrag.Wanted);
+            bool smoothNow = true; try { if (Native.IsWindows) smoothNow = Sys.Get(0x4A) != 0; } catch { }
+            var smooth = check("Smooth &edges of screen fonts", smoothNow);
+            var colors = check("Show icons using all possible c&olors", !Icons.EraOn);
+            var stretchIt = check("&Stretch desktop wallpaper to fit the screen", stretch.Checked || fill.Checked);
+            var banner = new Button95("Start Menu &Banner...", delegate { ChooseBanner(); }) { Location = new Point(gv.Width - Look.P(142), y - Look.P(2)), Width = Look.P(130) };
+            gv.Controls.Add(new Label { Text = "Your own Start menu picture:", Font = Look.UI, Location = new Point(Look.P(12), y + Look.P(4)), AutoSize = true });
+            gv.Controls.Add(banner);
+            stretchIt.CheckedChanged += delegate { if (stretchIt.Checked) stretch.Checked = true; else if (stretch.Checked || fill.Checked) center.Checked = true; };
+            foreach (var r in new[] { tile, center, stretch, fill }) r.CheckedChanged += delegate { stretchIt.Checked = stretch.Checked || fill.Checked; };
+            plus.Controls.Add(gv);
+            plusApply = delegate
+            {
+                if (Prefs.Get("OutlineDrag", true) == contents.Checked) { Prefs.Set("OutlineDrag", !contents.Checked); OutlineDrag.Set(!contents.Checked); }
+                if (Prefs.Get("RetroIcons", true) == colors.Checked) { Prefs.Set("RetroIcons", !colors.Checked); }
+                if (Native.IsWindows && smooth.Checked != smoothNow) try { Sys.SetParam(0x4B, smooth.Checked ? 1 : 0); smoothNow = smooth.Checked; } catch (Exception ex) { Program.Log(ex); }
+            };
+        }
+
+        /// <summary>Puts a picture of the user's own in the Retro95 icon folder under this name (null: takes it away).</summary>
+        static void SetIcon(string name, string from)
+        {
+            try
+            {
+                string dir = Classic.Folder;
+                Directory.CreateDirectory(dir);
+                foreach (var ext in new[] { ".ico", ".png", ".bmp", ".gif" }) { string old = Path.Combine(dir, name + ext); if (File.Exists(old)) File.Delete(old); }
+                if (from != null) File.Copy(from, Path.Combine(dir, name + Path.GetExtension(from).ToLowerInvariant()), true);
+                Classic.Reset();
+                Icons.Reset();
+                Shell.SignalReload();
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+
+        void ChooseBanner()
+        {
+            using (var d = new OpenFile95 { Title = "Start Menu Banner", Filter = "Pictures (*.png;*.bmp;*.gif;*.jpg)|*.png;*.bmp;*.gif;*.jpg" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    string dir = Classic.Folder; Directory.CreateDirectory(dir);
+                    using (var img = Image.FromFile(d.FileName)) using (var b = new Bitmap(img)) b.Save(Path.Combine(dir, "banner.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    Classic.Reset(); Shell.SignalReload();
+                    Dialogs.Message(this, "The Start menu now shows your picture down its left side. A tall, narrow picture looks best.", "Start Menu Banner", "info");
+                }
+                catch (Exception ex) { Dialogs.Message(this, ex.Message, "Start Menu Banner", "error"); }
+            }
         }
     }
 
@@ -596,7 +767,7 @@ namespace Retro95
     internal class MonitorPreview : Control
     {
         Color color = Prefs.DesktopColor; Image pic; string mode = "Center"; bool pattern;
-        public bool Blank;
+        public bool Blank, Icons;
         public MonitorPreview() { DoubleBuffered = true; BackColor = Look.Face; Set(Prefs.DesktopColor, Prefs.Get("Wallpaper", ""), Prefs.Get("WallpaperMode", "Center")); }
         public void Set(Color c, string wallpaper, string m)
         {
@@ -630,6 +801,15 @@ namespace Retro95
                 else if (mode == "Stretch" || mode == "Fill") g.DrawImage(pic, screen);
                 else g.DrawImage(pic, screen.X + (screen.Width - pic.Width) / 2, screen.Y + (screen.Height - pic.Height) / 2, pic.Width, pic.Height);
                 g.ResetClip();
+            }
+            if (Icons)
+            {
+                int iy = screen.Y + 3 * s;
+                foreach (var n in new[] { "computer", "network", "recycle" })
+                {
+                    var ic = global::Retro95.Icons.Get(n, false); if (ic != null) g.DrawImage(ic, screen.X + 3 * s, iy, 16 * s, 16 * s);
+                    iy += 19 * s;
+                }
             }
             if (!Blank)
             {

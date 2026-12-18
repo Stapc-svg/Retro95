@@ -244,7 +244,7 @@ namespace Retro95
         void SaveAs()
         {
             if (image == null) return;
-            using (var d = new SaveFileDialog { Title = "Save As", Filter = "PNG picture (*.png)|*.png|Bitmap (*.bmp)|*.bmp|JPEG picture (*.jpg)|*.jpg", FileName = file != null ? Path.GetFileName(file) : "Screenshot.png", InitialDirectory = Snapshot.Folder })
+            using (var d = new SaveFile95 { Title = "Save As", Filter = "PNG picture (*.png)|*.png|Bitmap (*.bmp)|*.bmp|JPEG picture (*.jpg)|*.jpg", FileName = file != null ? Path.GetFileName(file) : "Screenshot.png", InitialDirectory = Snapshot.Folder })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try

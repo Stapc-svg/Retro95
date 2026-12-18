@@ -158,20 +158,27 @@ namespace Retro95
         }
 
         /// <summary>A slider between two labels, like 1995's "Slow ... Fast".</summary>
-        public TrackBar Slider(string label, int min, int max, Func<int> get, Action<int> set, string lo, string hi)
+        /// <summary>A picture for the next slider, on its left (like 1995's keyboard and mouse tabs).</summary>
+        public Control SliderPicture;
+
+        public Slider95 Slider(string label, int min, int max, Func<int> get, Action<int> set, string lo, string hi)
         {
-            if (!string.IsNullOrEmpty(label)) Put(new Label { Text = label, Font = Look.UI, AutoSize = true }, Look.P(18));
-            int lw = Look.P(54);
-            var l1 = new Label { Text = lo, Font = Look.UI, Location = new Point(cx, cy + Look.P(6)), Size = new Size(lw, Look.P(16)), TextAlign = ContentAlignment.TopRight };
-            var tb = new TrackBar { Minimum = min, Maximum = max, AutoSize = false, Location = new Point(cx + lw + Look.P(4), cy), Size = new Size(cw - 2 * lw - Look.P(8), Look.P(30)), TickFrequency = Math.Max(1, (max - min) / 10), LargeChange = Math.Max(1, (max - min) / 10) };
+            int px = 0;
+            var pic = SliderPicture; SliderPicture = null;
+            if (pic != null) px = pic.Width + Look.P(8);
+            if (!string.IsNullOrEmpty(label)) { into.Controls.Add(new Label { Text = label, Font = Look.UI, AutoSize = true, Location = new Point(cx + px, cy) }); cy += Look.P(18); }
+            if (pic != null) { pic.Location = new Point(cx, cy - (string.IsNullOrEmpty(label) ? 0 : Look.P(14))); into.Controls.Add(pic); }
+            int lw = Look.P(48);
+            var l1 = new Label { Text = lo, Font = Look.UI, Location = new Point(cx + px, cy + Look.P(6)), Size = new Size(lw, Look.P(16)), TextAlign = ContentAlignment.TopRight };
+            var tb = new Slider95 { Minimum = min, Maximum = max, Location = new Point(cx + px + lw + Look.P(4), cy), Size = new Size(cw - px - 2 * lw - Look.P(8), Look.P(30)), TickFrequency = Math.Max(1, (max - min) / 10), LargeChange = Math.Max(1, (max - min) / 10) };
             var l2 = new Label { Text = hi, Font = Look.UI, Location = new Point(tb.Right + Look.P(4), cy + Look.P(6)), Size = new Size(lw, Look.P(16)) };
             try { tb.Value = Math.Max(min, Math.Min(max, get())); } catch { tb.Enabled = false; }
             var later = new System.Windows.Forms.Timer { Interval = 200 };
             later.Tick += delegate { later.Stop(); Apply(delegate { set(tb.Value); }); };
-            // only when you move it (Windows also moves a slider's value while it is being set up)
-            tb.Scroll += delegate { later.Stop(); later.Start(); };
+            // only when you move it
+            tb.ValueChanged += delegate { later.Stop(); later.Start(); };
             into.Controls.Add(l1); into.Controls.Add(tb); into.Controls.Add(l2);
-            cy += Look.P(34);
+            cy += Math.Max(Look.P(34), pic == null ? 0 : pic.Height - Look.P(10));
             return tb;
         }
 

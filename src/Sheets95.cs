@@ -34,14 +34,40 @@ namespace Retro95
             var s = new Sheet("Mouse Properties", "mouse");
             var b = s.Tab("Buttons");
             b.Group("Button configuration");
-            b.Check("Switch &primary and secondary buttons (left-handed)", () => GetSystemMetrics(23) != 0, on => { SwapMouseButton(on); Sys.SetParam(0x21, on ? 1 : 0); });
-            b.Note("Right-handed: the left button selects and drags; the right button opens menus.");
+            bool lefty = false; try { lefty = Native.IsWindows && GetSystemMetrics(23) != 0; } catch { }
+            var bc = new Layout95(b.InnerWidth, 118);
+            var rRight = bc.At(new RadioButton { Text = "&Right-handed", Font = Look.UI, Checked = !lefty, AutoSize = true }, 4, 0);
+            var rLeft = bc.At(new RadioButton { Text = "&Left-handed", Font = Look.UI, Checked = lefty, AutoSize = true }, b.InnerWidth / Look.S - 100, 0);
+            var leftText = bc.Text("", 4, 30, 120, 60);
+            var rightText = bc.Text("", b.InnerWidth / Look.S - 112, 30, 112, 60);
+            var mousePic = bc.At(Art.Picture(44, 76, (g, r) => Art.Mouse(g, new Rectangle(r.X + Look.P(4), r.Y + Look.P(8), r.Width - Look.P(8), r.Height - Look.P(10)), rLeft.Checked)), (b.InnerWidth / Look.S - 44) / 2, 24);
+            Action showButtons = delegate
+            {
+                string sel = "- Normal Select\n- Normal Drag", ctx = "- Context Menu\n- Special Drag";
+                leftText.Text = "Left Button:\n" + (rLeft.Checked ? ctx : sel);
+                rightText.Text = "Right Button:\n" + (rLeft.Checked ? sel : ctx);
+                mousePic.Invalidate();
+            };
+            showButtons();
+            rLeft.CheckedChanged += delegate
+            {
+                showButtons();
+                if (!Native.IsWindows) return;
+                try { SwapMouseButton(rLeft.Checked); Sys.SetParam(0x21, rLeft.Checked ? 1 : 0); } catch (Exception ex) { Program.Log(ex); }
+            };
+            b.Add(bc, 120);
             b.Group("Double-click speed");
+            bool jackOpen = false;
+            var jack = Art.Picture(48, 48, (g, r) => Art.JackInTheBox(g, r, jackOpen));
+            jack.DoubleClick += delegate { jackOpen = !jackOpen; jack.Invalidate(); };
+            jack.MouseDown += (o, e) => { if (e.Clicks == 2) { jackOpen = !jackOpen; jack.Invalidate(); } };
+            b.SliderPicture = null;
             b.Slider("", 200, 900, () => 1100 - (int)GetDoubleClickTime(), v => Sys.SetParam(0x20, 1100 - v), "Slow", "Fast");
-            var test = new Label { Text = "Test area: double-click the box.", Font = Look.UI, BorderStyle = BorderStyle.Fixed3D, TextAlign = ContentAlignment.MiddleCenter, Size = new Size(b.InnerWidth, Look.P(40)), BackColor = Color.White };
-            int n = 0;
-            test.DoubleClick += delegate { n++; test.Text = n % 2 == 1 ? "Double-click worked! (try again)" : "Test area: double-click the box."; test.BackColor = n % 2 == 1 ? Color.FromArgb(255, 255, 160) : Color.White; };
-            b.Add(test, 46);
+            var testRow = new Layout95(b.InnerWidth, 52);
+            testRow.Text("Test area:", 4, 18, 70, 16);
+            testRow.At(jack, 80, 2);
+            testRow.Text("Double-click the box. A double-click this quick opens it.", 136, 10, b.InnerWidth / Look.S - 140, 32);
+            b.Add(testRow, 54);
             b.Group("ClickLock");
             b.Check("Turn on &ClickLock (drag without holding the button down)", () => Sys.Get(0x101E) != 0, on => Sys.SetPv(0x101F, on ? 1 : 0));
             b.EndGroup();
@@ -106,13 +132,19 @@ namespace Retro95
             var s = new Sheet("Keyboard Properties", "keyboard");
             var sp = s.Tab("Speed");
             sp.Group("Character repeat");
+            sp.SliderPicture = Art.RepeatDelay();
             sp.Slider("Repeat &delay:", 0, 3, () => 3 - Sys.Get(0x16), v => Sys.SetParam(0x17, 3 - v), "Long", "Short");
+            sp.SliderPicture = Art.RepeatRate();
             sp.Slider("&Repeat rate:", 0, 31, () => Sys.Get(0x0A), v => Sys.SetParam(0x0B, v), "Slow", "Fast");
             sp.Note("Click here and hold down a key to test the repeat rate:");
             sp.Add(new TextBox { Font = Look.UI, Width = sp.InnerWidth }, 28);
             sp.Group("Cursor blink rate");
-            sp.Slider("", 0, 10, () => { uint ms = GetCaretBlinkTime(); return ms == uint.MaxValue ? 0 : Math.Max(1, Math.Min(10, 11 - (int)ms / 120)); },
+            int blinkMs = 530;
+            try { if (Native.IsWindows) { uint bt0 = GetCaretBlinkTime(); blinkMs = bt0 == uint.MaxValue ? 0 : (int)bt0; } } catch { }
+            sp.SliderPicture = Art.BlinkingCursor(() => blinkMs);
+            var blink = sp.Slider("", 0, 10, () => { uint ms = GetCaretBlinkTime(); return ms == uint.MaxValue ? 0 : Math.Max(1, Math.Min(10, 11 - (int)ms / 120)); },
                 v => { int ms = v == 0 ? -1 : (11 - v) * 120; SetCaretBlinkTime(ms < 0 ? uint.MaxValue : (uint)ms); Sys.SetRegStr(@"Control Panel\Desktop", "CursorBlinkRate", ms.ToString()); }, "None", "Fast");
+            blink.ValueChanged += delegate { blinkMs = blink.Value == 0 ? 0 : (11 - blink.Value) * 120; };
             sp.EndGroup();
 
             var lang = s.Tab("Language");
@@ -228,6 +260,8 @@ namespace Retro95
         public static Sheet Power()
         {
             var s = new Sheet("Power Properties", "power");
+            var pw = s.Tab("Power");
+            PowerTab(pw);
             var pg = s.Tab("Power Schemes");
             pg.Note("Select the power scheme with the most appropriate settings for this computer.");
             pg.Group("Power schemes");
@@ -270,6 +304,55 @@ namespace Retro95
                 "&Edit Plan Settings...", (Action)delegate { Shell.Launch("control.exe", "powercfg.cpl"); });
             adv.AllWindowsPages("System");
             return s;
+        }
+
+        /// <summary>The 1995 Power tab: power management, the power status with its plug or battery, the
+        /// battery meter, and the Suspend command on the Start menu.</summary>
+        static void PowerTab(Page p)
+        {
+            var schemes = new List<KeyValuePair<string, string>>();
+            string active = null;
+            try
+            {
+                foreach (Match m in Regex.Matches(Sys.Run("powercfg.exe", "/list") ?? "", @"([0-9a-fA-F-]{36})\s+\((.+?)\)\s*(\*)?"))
+                {
+                    schemes.Add(new KeyValuePair<string, string>(m.Groups[1].Value, m.Groups[2].Value));
+                    if (m.Groups[3].Success && m.Groups[3].Value == "*") active = m.Groups[1].Value;
+                }
+            }
+            catch { }
+            var top = new Layout95(p.InnerWidth, 34);
+            top.At(new PictureBox { Image = Icons.Get("power", true), Size = new Size(Look.P(32), Look.P(32)) }, 0, 0);
+            top.Text("Power &management:", 44, 9, 110, 16);
+            var pm = top.At(new ComboBox { Font = Look.UI, DropDownStyle = ComboBoxStyle.DropDownList, Width = p.InnerWidth - Look.P(162) }, 156, 5);
+            foreach (var k in schemes) pm.Items.Add(k.Value);
+            if (schemes.Count == 0) { pm.Items.Add("Standard"); pm.SelectedIndex = 0; pm.Enabled = false; }
+            else pm.SelectedIndex = Math.Max(0, schemes.FindIndex(k => k.Key == active));
+            int keep = pm.SelectedIndex;
+            pm.SelectedIndexChanged += delegate { if (pm.SelectedIndex != keep && schemes.Count > 0) { Sys.Run("powercfg.exe", "/setactive " + schemes[pm.SelectedIndex].Key); keep = pm.SelectedIndex; } };
+            p.Add(top, 40);
+
+            p.Group("Power status");
+            PowerStatus ps = null;
+            try { ps = SystemInformation.PowerStatus; } catch { }
+            bool has = ps != null && (ps.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0 && ps.BatteryChargeStatus != BatteryChargeStatus.Unknown;
+            bool ac = ps == null || ps.PowerLineStatus != PowerLineStatus.Offline;
+            var st = new Layout95(p.InnerWidth, 44);
+            st.At(Art.Picture(32, 40, (g, r) => { if (ac || !has) Art.Plug(g, r); else TrayArt.Battery(g, new Rectangle(r.X + Look.P(8), r.Y, Look.P(16), r.Height)); }), 6, 0);
+            st.Text("Power source:  " + (ac ? "AC power" : "Batteries"), 50, 4, 220, 16);
+            st.Text("Battery:  " + (has ? (int)Math.Round(ps.BatteryLifePercent * 100) + "% remaining" + ((ps.BatteryChargeStatus & BatteryChargeStatus.Charging) != 0 ? " (charging)" : "") : "No battery"), 50, 22, 260, 16);
+            p.Add(st, 46);
+            p.EndGroup();
+            p.Check("Enable &battery meter on taskbar", () => Prefs.Get("TrayBattery", true), on => { Prefs.Set("TrayBattery", on); Shell.SignalReload(); });
+
+            p.Group("Show Suspend command on Start menu");
+            bool on0 = Prefs.Get("SuspendOnStart", false);
+            var row = new Layout95(p.InnerWidth, 22);
+            var never = row.At(new RadioButton { Text = "&Never", Font = Look.UI, Checked = !on0, AutoSize = true }, 4, 0);
+            var always = row.At(new RadioButton { Text = "&Always", Font = Look.UI, Checked = on0, AutoSize = true }, 90, 0);
+            always.CheckedChanged += delegate { Prefs.Set("SuspendOnStart", always.Checked); Shell.SignalReload(); };
+            p.Add(row, 26);
+            p.EndGroup();
         }
 
         // ================= Network =================
@@ -523,7 +606,7 @@ namespace Retro95
             iu.Note("To install a new program from a floppy disk, CD-ROM or a downloaded file, click Install.");
             iu.Buttons("&Install...", (Action)delegate
             {
-                using (var d = new OpenFileDialog { Title = "Install Program", Filter = "Setup programs (*.exe;*.msi)|*.exe;*.msi|All files (*.*)|*.*" })
+                using (var d = new OpenFile95 { Title = "Install Program", Filter = "Setup programs (*.exe;*.msi)|*.exe;*.msi|All files (*.*)|*.*" })
                     if (d.ShowDialog() == DialogResult.OK) Shell.Launch(d.FileName, "");
             });
             iu.Note("The following software can be automatically removed by Windows. To remove a program, select it and click Remove.");
@@ -653,10 +736,25 @@ namespace Retro95
             var s = new Sheet("Regional Settings Properties", "regional");
             var ci = CultureInfo.CurrentCulture;
             var rs = s.Tab("Regional Settings");
-            rs.Note("Many programs support international settings for numbers, currencies, times and dates. Windows uses:");
-            rs.Group("Region");
-            rs.Value("Region and format:", ci.DisplayName);
-            try { rs.Value("Country:", new RegionInfo(ci.Name).DisplayName); } catch { }
+            rs.Note("Many programs support international settings for numbers, currencies, times, and dates. Setting the regional settings below changes these formats for those programs.");
+            var map = new DateTimeProperties.WorldMap { Size = new Size(rs.InnerWidth, Look.P(120)), Sea = Color.FromArgb(0, 0, 128), Offset = TimeZoneInfo.Local.BaseUtcOffset };
+            rs.Add(map, 128);
+            var cultures = CultureInfo.GetCultures(CultureTypes.SpecificCultures).OrderBy(c => c.DisplayName).ToList();
+            var region = new ComboBox { Font = Look.UI, DropDownStyle = ComboBoxStyle.DropDownList, Width = rs.InnerWidth * 2 / 3, MaxDropDownItems = 16 };
+            foreach (var c in cultures) region.Items.Add(c.DisplayName);
+            region.SelectedIndex = Math.Max(0, cultures.FindIndex(c => c.Name == ci.Name));
+            int keepRegion = region.SelectedIndex;
+            region.SelectedIndexChanged += delegate
+            {
+                if (region.SelectedIndex == keepRegion || !Native.IsWindows) return;
+                var c = cultures[region.SelectedIndex];
+                if (!Dialogs.YesNo(s, "Use the formats of " + c.DisplayName + " for numbers, currencies, times and dates?\n\nPrograms you start from now on use them.", "Regional Settings", "question")) { region.SelectedIndex = keepRegion; return; }
+                Sys.Run("powershell.exe", "-NoProfile -Command Set-Culture " + c.Name);
+                keepRegion = region.SelectedIndex;
+            };
+            var regionRow = new Layout95(rs.InnerWidth, 26);
+            regionRow.At(region, (rs.InnerWidth / Look.S - rs.InnerWidth * 2 / 3 / Look.S) / 2, 0);
+            rs.Add(regionRow, 30);
             rs.Group("Appearance samples");
             rs.Value("Number:", (123456789.00).ToString("N2", ci));
             rs.Value("Currency:", (123456789.00).ToString("C", ci));
@@ -712,22 +810,30 @@ namespace Retro95
             return s;
         }
 
+        /// <summary>One of the 1995 accessibility groups: a picture, the words, "Use ..." and Settings...</summary>
+        static void AccessGroup(Page k, string title, string art, string text, string check, Func<bool> get, Action<bool> set)
+        {
+            k.Group(title);
+            var row = new Layout95(k.InnerWidth, 40);
+            row.At(Art.AccessKeys(art), 0, 2);
+            row.Text(text, 46, 2, k.InnerWidth / Look.S - 50, 36);
+            k.Add(row, 42);
+            var c = k.Check(check, get, set);
+            c.Width = k.InnerWidth - Look.P(100);
+            var settings = new Button95("S&ettings...", delegate { Settings95.OpenWindows("easeofaccess-keyboard"); }) { Location = new Point(k.InnerWidth - Look.P(76), c.Top - Look.P(3)) };
+            c.Parent.Controls.Add(settings);
+        }
+
         // ================= Accessibility =================
         public static Sheet Accessibility()
         {
             var s = new Sheet("Accessibility Properties", "access");
             var k = s.Tab("Keyboard");
-            k.Group("StickyKeys");
-            k.Note("Use StickyKeys if you want to use Shift, Ctrl or Alt by pressing one key at a time.");
-            k.Check("Use &StickyKeys", () => Sys.GetFlag(0x3A, 2, 1), x => Sys.SetFlag(0x3A, 0x3B, 2, 1, x));
-            k.Group("FilterKeys");
-            k.Note("Use FilterKeys if you want Windows to ignore brief or repeated keystrokes.");
-            k.Check("Use &FilterKeys", () => Sys.GetFlag(0x32, 6, 1), x => Sys.SetFlag(0x32, 0x33, 6, 1, x));
-            k.Group("ToggleKeys");
-            k.Note("Use ToggleKeys if you want to hear tones when pressing Caps Lock, Scroll Lock and Num Lock.");
-            k.Check("Use &ToggleKeys", () => Sys.GetFlag(0x34, 2, 1), x => Sys.SetFlag(0x34, 0x35, 2, 1, x));
+            AccessGroup(k, "StickyKeys", "sticky", "Use StickyKeys if you want to use Shift, Ctrl, or Alt key by pressing one key at a time.", "Use &StickyKeys", () => Sys.GetFlag(0x3A, 2, 1), x => Sys.SetFlag(0x3A, 0x3B, 2, 1, x));
+            AccessGroup(k, "FilterKeys", "filter", "Use FilterKeys if you want Windows to ignore brief or repeated keystrokes, or slow the repeat rate.", "Use &FilterKeys", () => Sys.GetFlag(0x32, 6, 1), x => Sys.SetFlag(0x32, 0x33, 6, 1, x));
+            AccessGroup(k, "ToggleKeys", "toggle", "Use ToggleKeys if you want to hear tones when pressing Caps Lock, Num Lock, and Scroll Lock.", "Use &ToggleKeys", () => Sys.GetFlag(0x34, 2, 1), x => Sys.SetFlag(0x34, 0x35, 2, 1, x));
             k.EndGroup();
-            k.Links("Keyboard|easeofaccess-keyboard", "On-screen keyboard|osk.exe");
+            k.Check("Show &extra keyboard help in programs", () => Sys.Get(0x44) != 0, x => Sys.SetParam(0x45, x ? 1 : 0));
 
             var snd = s.Tab("Sound");
             snd.Note("Captions, mono audio and flashing the screen for notifications are on Windows 11's pages:");
@@ -938,6 +1044,12 @@ namespace Retro95
         }
 
         /// <summary>The working devices: flow 0 = speakers, 1 = microphones.</summary>
+        /// <summary>The name of the speakers sound plays on now (for Volume Control's status bar).</summary>
+        public static string DefaultName()
+        {
+            try { foreach (var d in List(0)) if (d.Default) return d.Name; } catch { }
+            return null;
+        }
         public static List<Device> List(int flow)
         {
             var r = new List<Device>();

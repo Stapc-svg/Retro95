@@ -285,6 +285,59 @@ namespace Retro95
             var npw = new Notepad(""); npw.CreateControl();
             Check(npw.GripZone.Width > 0, "window has a grip zone");
             npw.Dispose();
+
+            // the 1995 slider keeps its value between its ends
+            var sl = new Slider95 { Minimum = 0, Maximum = 10 };
+            sl.Value = 25; Check(sl.Value == 10, "slider: top end");
+            sl.Value = -3; Check(sl.Value == 0, "slider: bottom end");
+            sl.Maximum = 4; sl.Value = 3; sl.Minimum = 5; Check(sl.Value == 5 && sl.Maximum >= 5, "slider: new ends move the value");
+
+            // Sound Recorder's sound and its effects
+            var wv = new Wave { Rate = 8000, Samples = new short[8000] };
+            for (int i = 0; i < wv.Samples.Length; i++) wv.Samples[i] = (short)(Math.Sin(i * 0.1) * 8000);
+            string wavFile = Path.Combine(Path.GetTempPath(), "retro95-selftest.wav");
+            File.WriteAllBytes(wavFile, wv.ToWav());
+            var back = Wave.Load(wavFile);
+            Check(back.Rate == 8000 && back.Samples.Length == 8000 && back.Samples[123] == wv.Samples[123], "wave: save and load");
+            File.Delete(wavFile);
+            var w2 = new Wave { Rate = 8000, Samples = (short[])wv.Samples.Clone() };
+            w2.Volume(1.25); Check(Math.Abs(w2.Samples[16] - wv.Samples[16] * 1.25) <= 1, "wave: louder");
+            w2.Faster(); Check(w2.Samples.Length == 4000, "wave: faster halves the length");
+            w2.Slower(); Check(w2.Samples.Length == 8000, "wave: slower doubles it");
+            w2.Echo(); Check(w2.Samples.Length == 9000, "wave: echo adds an eighth of a second");
+            var w3 = new Wave { Rate = 8000, Samples = new short[] { 1, 2, 3, 4 } };
+            w3.Reverse(); Check(w3.Samples[0] == 4 && w3.Samples[3] == 1, "wave: reverse");
+            w3.Insert(new Wave { Rate = 8000, Samples = new short[] { 9, 9 } }, 1); Check(w3.Samples.Length == 6 && w3.Samples[1] == 9 && w3.Samples[3] == 3, "wave: insert");
+            w3.Mix(new Wave { Rate = 4000, Samples = new short[] { 10 } }, 5); Check(w3.Samples.Length == 7 && w3.Samples[5] == 11, "wave: mix (another rate)");
+            w3.DeleteBefore(2); Check(w3.Samples.Length == 5 && w3.Samples[0] == 9, "wave: delete before");
+            w3.DeleteAfter(2); Check(w3.Samples.Length == 2, "wave: delete after");
+
+            // the new programs and windows open
+            var mp = new MediaPlayer(""); mp.CreateControl(); Check(mp.Text == "Media Player", "media player"); mp.Dispose();
+            var sr = new SoundRecorder(""); sr.CreateControl(); Check(sr.Text.EndsWith("Sound Recorder"), "sound recorder"); SetField(sr, "dirty", false); sr.Dispose();
+            var wp = new Write(""); wp.CreateControl(); Check(wp.Text == "Document - WordPad", "wordpad title"); SetField(wp, "dirty", false); wp.Dispose();
+            var ck = new CalcKey("MC", Color.Red); Check(ck.ForeColor == Color.Red && ck.Text == "MC", "calculator key keeps its color"); ck.Dispose();
+            var fb = new FileBox(new OpenFile95 { Filter = "Text (*.txt)|*.txt|All Files (*.*)|*.*" }); fb.CreateControl(); Check(fb.Text == "Open", "open dialog"); fb.Dispose();
+            var sv = new FileBox(new SaveFile95 { Filter = "Text (*.txt)|*.txt" }); sv.CreateControl(); Check(sv.Text == "Save As", "save dialog"); sv.Dispose();
+            var dp = new DisplayProperties(); dp.CreateControl();
+            var dpTabs = dp.Controls.OfType<TabControl>().First();
+            Check(dpTabs.TabPages.Cast<TabPage>().Select(tp => tp.Text).SequenceEqual(new[] { "Background", "Screen Saver", "Appearance", "Plus!", "Settings" }), "display properties tabs (with Plus!)");
+            dp.Dispose();
+            var box = LogonScreen.MakeBox(); box.CreateControl();
+            Check(box.Text == "Welcome to Windows" && box.Controls["user"] != null && ((TextBox)box.Controls["pass"]).PasswordChar == '*', "log-on box");
+            box.Dispose();
+            if (!Native.IsWindows) Check(LogonScreen.Check("x", "y") == -1, "log-on check needs Windows");
+            using (var clouds = ShutdownScreen.Paint(640, 480)) Check(clouds.Width == 640 && clouds.GetPixel(5, 5).B > clouds.GetPixel(5, 5).R, "shut-down screen: blue sky");
+            foreach (var n in new[] { "mplayer", "sndrec", "book", "bookopen", "helppage", "lock", "preview" }) Check(Icons.Get(n, false) != null, "icon " + n);
+
+            // Start > Programs > Retro95 holds every Retro95 program; Lock Computer is in the Start menu
+            var sm2 = new StartMenu(null);
+            var root = new ToolStripMenuItem("Programs");
+            typeof(StartMenu).GetMethod("FillPrograms", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(sm2, new object[] { root });
+            var folder = root.DropDownItems.OfType<ToolStripMenuItem>().FirstOrDefault(i => i.Text.Replace("&", "") == "Retro95");
+            Check(folder != null && folder.DropDownItems.Count == Pins.ShellApps.Length && root.DropDownItems.IndexOf(folder) == 0, "start menu: Retro95 folder first, with all its programs");
+            Check(sm2.Items.Cast<ToolStripItem>().Any(i => i.Text.Replace("&", "").StartsWith("Lock Computer")), "start menu: lock computer");
+            sm2.Dispose();
         }
     }
 }

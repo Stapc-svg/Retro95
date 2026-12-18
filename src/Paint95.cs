@@ -184,7 +184,7 @@ namespace Retro95
         const string Filter = "24-bit Bitmap (*.bmp)|*.bmp|PNG (*.png)|*.png|JPEG (*.jpg)|*.jpg;*.jpeg|GIF (*.gif)|*.gif";
         void Open()
         {
-            using (var d = new OpenFileDialog { Filter = "All Picture Files|*.bmp;*.png;*.jpg;*.jpeg;*.gif|" + Filter + "|All Files|*.*" })
+            using (var d = new OpenFile95 { Filter = "All Picture Files|*.bmp;*.png;*.jpg;*.jpeg;*.gif|" + Filter + "|All Files|*.*" })
                 if (d.ShowDialog(this) == DialogResult.OK) Load2(d.FileName);
         }
         bool Save(bool ask)
@@ -192,7 +192,7 @@ namespace Retro95
             CommitFloat();
             if (file == null || ask)
             {
-                using (var d = new SaveFileDialog { Filter = Filter, FileName = file == null ? "untitled.bmp" : Path.GetFileName(file) })
+                using (var d = new SaveFile95 { Filter = Filter, FileName = file == null ? "untitled.bmp" : Path.GetFileName(file) })
                 {
                     if (d.ShowDialog(this) != DialogResult.OK) return false;
                     file = d.FileName;
@@ -316,13 +316,13 @@ namespace Retro95
         {
             Bitmap b = floating != null ? new Bitmap(floating) : !sel.IsEmpty ? Crop(sel) : null;
             if (b == null) { Dialogs.Message(this, "Select part of the picture first.", "Paint", "info"); return; }
-            using (var d = new SaveFileDialog { Filter = Filter })
+            using (var d = new SaveFile95 { Filter = Filter })
                 if (d.ShowDialog(this) == DialogResult.OK) try { SaveTo(b, d.FileName); } catch (Exception ex) { Dialogs.Message(this, ex.Message, "Paint", "error"); }
             b.Dispose();
         }
         void PasteFrom()
         {
-            using (var d = new OpenFileDialog { Filter = "All Picture Files|*.bmp;*.png;*.jpg;*.jpeg;*.gif" })
+            using (var d = new OpenFile95 { Filter = "All Picture Files|*.bmp;*.png;*.jpg;*.jpeg;*.gif" })
                 if (d.ShowDialog(this) == DialogResult.OK) try { using (var i = Image.FromFile(d.FileName)) PasteBitmap(i); } catch (Exception ex) { Dialogs.Message(this, ex.Message, "Paint", "error"); }
         }
 

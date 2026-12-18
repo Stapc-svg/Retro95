@@ -76,7 +76,9 @@ namespace Retro95
                 case "explorer": f = new Explorer(string.IsNullOrEmpty(arg) ? Shell.MyComputer : arg, false); break;
                 case "explore": f = new Explorer(string.IsNullOrEmpty(arg) ? Shell.MyComputer : arg, true); break;
                 case "notepad": f = new Notepad(arg); break;
-                case "write": f = new Write(arg); break;
+                case "write": case "wordpad": f = new Write(arg); break;
+                case "mplayer": f = new MediaPlayer(arg); break;
+                case "sndrec": f = new SoundRecorder(arg); break;
                 case "paint": f = new Paint(arg); break;
                 case "calc": f = new Calculator(); break;
                 case "mines": f = new Mines(); break;
@@ -190,11 +192,14 @@ namespace Retro95
             diag.Start();
             SystemEvents.SessionEnding += delegate { Cleanup(); };
             Sounds.Play("start");
-            // all of Retro95's own programs go to the top of the Start menu, once (they can be unpinned)
-            if (!Prefs.Get("ShellAppsPinned", false)) { Prefs.Set("ShellAppsPinned", true); try { Pins.PinShellApps(); } catch (Exception ex) { Program.Log(ex); } }
+            // Retro95's own programs used to be pinned to the top of the Start menu; now they have a folder of their own
+            // (Start > Programs > Retro95), so the pins are taken away once
+            if (!Prefs.Get("ShellAppsInFolder", false)) { Prefs.Set("ShellAppsInFolder", true); try { Pins.UnpinShellApps(); } catch (Exception ex) { Program.Log(ex); } }
             // the tour, once for everybody (new users, and people updating from a version without it)
             if (!Prefs.Get("TourShown", false)) { Prefs.Set("TourShown", true); Prefs.Set("Welcomed", true); invoker.BeginInvoke((MethodInvoker)Tour.Open); }
             else if (Prefs.Get("WelcomeAtStart", false)) invoker.BeginInvoke((MethodInvoker)delegate { Dialogs.Welcome(); });
+            // the 1995 "Welcome to Windows" box when Retro95 starts (Taskbar Properties > Classic Look)
+            if (Prefs.Get("LogonAtStart", false)) invoker.BeginInvoke((MethodInvoker)LogonScreen.Show);
             else if (Native.IsWindows && !Prefs.Get("IconPackAsked", false)) OfferIconPack();
         }
 
@@ -346,8 +351,14 @@ namespace Retro95
             int choice = Dialogs.ShutDown();
             switch (choice)
             {
-                case 0: Cleanup(); Launch("shutdown.exe", "/s /t 0"); break;
-                case 1: Cleanup(); Launch("shutdown.exe", "/r /t 0"); break;
+                case 0: case 1:
+                    CloseStartMenu();
+                    var screen = ShutdownScreen.ShowNow();
+                    if (Sounds.Enabled("exit")) { Sounds.Play("exit"); Thread.Sleep(1400); }
+                    Cleanup();
+                    if (!Native.IsWindows) { screen.Close(); break; }
+                    Launch("shutdown.exe", choice == 0 ? "/s /t 0" : "/r /t 0");
+                    break;
                 case 2: Cleanup(); Launch("shutdown.exe", "/l"); break;
                 case 3: ExitThread(); break;
             }

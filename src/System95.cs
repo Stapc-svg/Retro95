@@ -248,15 +248,16 @@ namespace Retro95
         }
 
         /// <summary>A plain world strip with the time zone's band lit up, as the 1995 Time Zone tab had.</summary>
-        class WorldMap : Control
+        internal class WorldMap : Control
         {
             public TimeSpan Offset;
+            public Color Sea = Look.Teal;
             public WorldMap() { DoubleBuffered = true; }
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
                 var r = ClientRectangle;
-                using (var sea = new SolidBrush(Look.Teal)) g.FillRectangle(sea, r);
+                using (var sea = new SolidBrush(Sea)) g.FillRectangle(sea, r);
                 // rough continents (longitude -180..180 -> x, latitude 80..-60 -> y)
                 float[][] land = {
                     new float[] { -165, 70, -60, 50, -80, 10, -120, 20 },      // North America
@@ -286,57 +287,115 @@ namespace Retro95
     /// <summary>The 1995 Volume Control: a column for the speakers and one for each program playing sound.</summary>
     internal class VolumeControl : Window95
     {
-        readonly FlowLayoutPanel cols;
+        readonly Panel cols;
+        readonly ToolStripStatusLabel device;
+        readonly System.Windows.Forms.Timer meterTimer = new System.Windows.Forms.Timer { Interval = 80 };
+        LevelMeter meter;
 
         public VolumeControl()
         {
             Text = "Volume Control";
             IconName = "sound";
-            HasMaximize = false;
+            HasMaximize = false; Resizable = false;
             ShowInTaskbar = true;
             var menu = MakeMenu(this);
             AddMenu(menu, "&Options",
+                Item("&Properties", Keys.None, delegate { Settings95.Open("sounds", ""); }),
                 Item("&Refresh", Keys.F5, delegate { Fill(); }),
-                Item("&Sound Settings...", Keys.None, delegate { Shell.Launch("ms-settings:sound", ""); }),
                 Item("&Windows Mixer...", Keys.None, delegate { Shell.Launch("sndvol.exe", ""); }),
                 new ToolStripSeparator(),
                 Item("E&xit", Keys.None, delegate { Close(); }));
-            cols = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = false, BackColor = Look.Face, Padding = new Padding(Look.P(4)) };
+            AddMenu(menu, "&Help",
+                Item("&Help Topics", Keys.None, delegate { Dialogs.HelpTopics(this); }),
+                new ToolStripSeparator(),
+                Item("&About Volume Control", Keys.None, delegate { Dialogs.About(this); }));
+            cols = new Panel { Dock = DockStyle.Fill, BackColor = Look.Face };
+            var status = MakeStatus();
+            device = Pane("", true);
+            status.Items.Add(device);
             Controls.Add(cols);
+            Controls.Add(status);
             Controls.Add(menu);
             Fill();
+            meterTimer.Tick += delegate { if (meter != null) meter.Level = Audio.Peak(); };
+            meterTimer.Start();
+            FormClosed += delegate { meterTimer.Dispose(); };
         }
 
         void Fill()
         {
             cols.SuspendLayout();
             cols.Controls.Clear();
-            float v; bool m;
+            float v; bool m; float bal;
             bool ok = Audio.Get(out v, out m);
-            cols.Controls.Add(Column("Volume Control", ok ? v : 0, ok && m, ok, x => Audio.SetVolume(x), x => Audio.SetMute(x), true));
+            bool hasBal = Audio.GetBalance(out bal);
+            int x = 0;
+            var master = Column("Volume Control", ok ? v : 0, ok && m, ok, hasBal ? bal : 0, hasBal, x2 => Audio.SetVolume(x2), x2 => Audio.SetMute(x2), b => Audio.SetBalance(b), true);
+            master.Left = x; cols.Controls.Add(master); x += master.Width;
             foreach (var s in AudioSessions.List())
             {
                 var sess = s;
-                cols.Controls.Add(Column(s.Name, s.Volume, s.Muted, true, x => sess.SetVolume(x), x => sess.SetMute(x), false));
+                float sb; bool sbOk = sess.GetBalance(out sb);
+                var c = Column(s.Name, s.Volume, s.Muted, true, sbOk ? sb : 0, sbOk, x2 => sess.SetVolume(x2), x2 => sess.SetMute(x2), b => sess.SetBalance(b), false);
+                c.Left = x; cols.Controls.Add(c); x += c.Width;
             }
             cols.ResumeLayout();
-            int n = cols.Controls.Count;
-            SetInnerSize(Math.Max(Look.P(230), Math.Min(Look.P(96) * n + Look.P(16), Screen.PrimaryScreen.WorkingArea.Width - Look.P(40))), Look.P(276));
+            device.Text = AudioDevices.DefaultName() ?? "Speakers";
+            int w = Math.Min(x, Screen.PrimaryScreen.WorkingArea.Width - Look.P(40));
+            SetInnerSize(Math.Max(Look.P(180), w), Look.P(232) + MainMenuStrip.Height + Look.P(22));
         }
 
-        Control Column(string name, float vol, bool muted, bool enabled, Action<float> set, Action<bool> mute, bool master)
+        /// <summary>One column: name, Balance (speaker, slider, speaker), Volume (a tall slider), Mute.</summary>
+        Panel Column(string name, float vol, bool muted, bool enabled, float balance, bool balanceOk, Action<float> set, Action<bool> mute, Action<float> setBalance, bool master)
         {
-            var p = new Panel { Size = new Size(Look.P(92), Look.P(222)), Margin = new Padding(0, 0, Look.P(4), 0) };
-            p.Paint += (s, e) => { if (master) Look.EtchV(e.Graphics, p.Width - Look.P(2), 0, p.Height); };
-            p.Controls.Add(new Label { Text = name, Font = Look.Bold, Location = new Point(0, Look.P(4)), Size = new Size(Look.P(86), Look.P(30)), TextAlign = ContentAlignment.TopCenter, AutoEllipsis = true });
-            p.Controls.Add(new Label { Text = "Volume:", Font = Look.UI, Location = new Point(Look.P(6), Look.P(38)), AutoSize = true });
-            var tb = new TrackBar { Orientation = Orientation.Vertical, Minimum = 0, Maximum = 100, TickFrequency = 10, SmallChange = 2, LargeChange = 10, Value = (int)Math.Round(vol * 100), Enabled = enabled, AutoSize = false, Location = new Point(Look.P(28), Look.P(56)), Size = new Size(Look.P(32), Look.P(130)) };
-            var cb = new CheckBox { Text = master ? "&Mute all" : "&Mute", Font = Look.UI, FlatStyle = FlatStyle.System, Checked = muted, Enabled = enabled, Location = new Point(Look.P(10), Look.P(194)), AutoSize = true };
-            tb.Scroll += delegate { set(tb.Value / 100f); };
-            tb.MouseUp += delegate { Sounds.VolumeDing(); };
+            int W = Look.P(92);
+            var p = new Panel { Size = new Size(W, Look.P(232)), Top = 0 };
+            p.Paint += (s, e) => Look.EtchV(e.Graphics, p.Width - Look.P(2), Look.P(2), p.Height - Look.P(2));
+            p.Controls.Add(new Label { Text = name, Font = Look.UI, Location = new Point(Look.P(6), Look.P(6)), Size = new Size(W - Look.P(10), Look.P(14)), AutoEllipsis = true, UseMnemonic = false });
+            p.Controls.Add(new Label { Text = "Balance:", Font = Look.UI, Location = new Point(Look.P(6), Look.P(24)), AutoSize = true });
+            p.Controls.Add(new PictureBox { Image = Icons.Get("speakerl", false), Location = new Point(Look.P(2), Look.P(44)), Size = new Size(Look.P(16), Look.P(16)) });
+            p.Controls.Add(new PictureBox { Image = Icons.Get("speakerr", false), Location = new Point(W - Look.P(22), Look.P(44)), Size = new Size(Look.P(16), Look.P(16)) });
+            var bal = new Slider95 { Minimum = -100, Maximum = 100, TickFrequency = 100, SmallChange = 5, LargeChange = 25, Value = (int)Math.Round(balance * 100), Enabled = enabled && balanceOk,
+                Location = new Point(Look.P(17), Look.P(38)), Size = new Size(W - Look.P(40), Look.P(32)) };
+            bal.ValueChanged += delegate { setBalance(bal.Value / 100f); };
+            p.Controls.Add(bal);
+            p.Controls.Add(new EtchLine { Location = new Point(Look.P(6), Look.P(76)), Width = W - Look.P(14) });
+            p.Controls.Add(new Label { Text = "Volume:", Font = Look.UI, Location = new Point(Look.P(6), Look.P(84)), AutoSize = true });
+            var tb = new Slider95 { Vertical = true, Reversed = true, Ticks = TickSide.Both, Minimum = 0, Maximum = 100, TickFrequency = 17, SmallChange = 2, LargeChange = 10, Value = (int)Math.Round(vol * 100), Enabled = enabled,
+                Location = new Point(Look.P(18), Look.P(100)), Size = new Size(Look.P(40), Look.P(100)) };
+            tb.ValueChanged += delegate { set(tb.Value / 100f); };
+            tb.Released += delegate { if (master) Sounds.VolumeDing(); };
+            p.Controls.Add(tb);
+            if (master)
+            {
+                meter = new LevelMeter { Location = new Point(Look.P(64), Look.P(104)), Size = new Size(Look.P(12), Look.P(92)) };
+                p.Controls.Add(meter);
+            }
+            var cb = new CheckBox { Text = master ? "&Mute all" : "&Mute", Font = Look.UI, FlatStyle = FlatStyle.System, Checked = muted, Enabled = enabled, Location = new Point(Look.P(6), Look.P(206)), AutoSize = true };
             cb.CheckedChanged += delegate { mute(cb.Checked); };
-            p.Controls.Add(tb); p.Controls.Add(cb);
+            p.Controls.Add(cb);
             return p;
+        }
+    }
+
+    /// <summary>A sunken bar that fills with green blocks (yellow and red near the top) as the sound gets louder.</summary>
+    internal class LevelMeter : Control
+    {
+        float level, shown;
+        public LevelMeter() { DoubleBuffered = true; BackColor = Look.Face; }
+        public float Level { set { level = Math.Max(0, Math.Min(1, value)); shown = Math.Max(level, shown * 0.8f); Invalidate(); } }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; int s = Look.S;
+            using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, ClientRectangle);
+            Look.Sunken(g, ClientRectangle);
+            int n = Math.Max(1, (Height - 4 * s) / (3 * s));
+            int on = (int)Math.Round(shown * n);
+            for (int i = 0; i < on; i++)
+            {
+                Color c = i >= n * 0.85 ? Color.Red : i >= n * 0.65 ? Color.Yellow : Color.Lime;
+                using (var b = new SolidBrush(c)) g.FillRectangle(b, 3 * s, Height - 2 * s - (i + 1) * 3 * s, Width - 6 * s, 2 * s);
+            }
         }
     }
 
@@ -400,6 +459,35 @@ namespace Retro95
             internal ISimpleAudioVolume Vol;
             public void SetVolume(float v) { try { Vol.SetMasterVolume(Math.Max(0f, Math.Min(1f, v)), IntPtr.Zero); } catch { } }
             public void SetMute(bool m) { try { Vol.SetMute(m, IntPtr.Zero); } catch { } }
+            internal IChannelAudioVolume Channels;
+            public bool GetBalance(out float b)
+            {
+                b = 0;
+                try
+                {
+                    uint n; if (Channels == null || Channels.GetChannelCount(out n) != 0 || n < 2) return false;
+                    float l, r; Channels.GetChannelVolume(0, out l); Channels.GetChannelVolume(1, out r);
+                    b = Balance.Of(l, r); return true;
+                }
+                catch { return false; }
+            }
+            public void SetBalance(float b)
+            {
+                try
+                {
+                    uint n; if (Channels == null || Channels.GetChannelCount(out n) != 0 || n < 2) return;
+                    Channels.SetChannelVolume(0, Balance.Left(1, b), IntPtr.Zero);
+                    Channels.SetChannelVolume(1, Balance.Right(1, b), IntPtr.Zero);
+                }
+                catch { }
+            }
+        }
+        [ComImport, Guid("1C158861-B533-4B30-B1CF-E853E51C59B8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        internal interface IChannelAudioVolume
+        {
+            [PreserveSig] int GetChannelCount(out uint count);
+            [PreserveSig] int SetChannelVolume(uint index, float level, IntPtr ctx);
+            [PreserveSig] int GetChannelVolume(uint index, out float level);
         }
 
         public static List<Session> List()
@@ -440,7 +528,7 @@ namespace Retro95
                     if (!seen.Add(name)) continue;
                     float v; bool m;
                     vol.GetMasterVolume(out v); vol.GetMute(out m);
-                    list.Add(new Session { Name = name, Volume = v, Muted = m, Vol = vol });
+                    list.Add(new Session { Name = name, Volume = v, Muted = m, Vol = vol, Channels = so as IChannelAudioVolume });
                 }
             }
             catch (Exception ex) { Program.Log(ex); }

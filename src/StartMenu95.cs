@@ -66,8 +66,13 @@ namespace Retro95
             var logoff = Big("&Log Off " + LogOffName + "...", "key", delegate { shell.LogOff(); });
             logoff.ToolTipText = "Sign out of Windows (close your programs first)";
             var shut = Big("Sh&ut Down...", "shutdown", delegate { shell.ShutDown(); });
+            var lockIt = Big("Loc&k Computer...", "lock", delegate { BeginInvoke((MethodInvoker)LogonScreen.Show); });
+            lockIt.ToolTipText = "Show the 1995 \"Welcome to Windows\" box until your Windows password is typed";
+            var suspend = Big("Suspe&nd", "power", delegate { BeginInvoke((MethodInvoker)Power95.Suspend); });
+            suspend.Visible = Prefs.Get("SuspendOnStart", false);
+            Opening += delegate { suspend.Visible = Prefs.Get("SuspendOnStart", false); };
 
-            Items.AddRange(new ToolStripItem[] { programs, favorites, docs, settings, find, help, run, new ToolStripSeparator(), close, logoff, shut });
+            Items.AddRange(new ToolStripItem[] { programs, favorites, docs, settings, find, help, run, new ToolStripSeparator(), close, suspend, lockIt, logoff, shut });
             try { AddPinned(); } catch (Exception ex) { Program.Log(ex); }
         }
 
@@ -221,14 +226,22 @@ namespace Retro95
                 var p = Path.Combine(sm, "Programs");
                 if (Directory.Exists(p)) folders.Add(p);
             }
+            // all of Retro95's own programs in one folder, at the top of Programs
+            var mine = Folder("Retro95", "programs");
+            foreach (var a in Pins.ShellApps) mine.DropDownItems.Add(Launcher(a[0], Icons.Get(a[2], false), a[1]));
             var acc = Folder("Accessories", "programs");
+            var media = Folder("Multimedia", "programs");
+            media.DropDownItems.AddRange(new ToolStripItem[] {
+                Launcher("Media Player", Icons.Get("mplayer", false), "retro:mplayer"),
+                Launcher("Sound Recorder", Icons.Get("sndrec", false), "retro:sndrec"),
+                Launcher("Volume Control", Icons.Get("sound", false), "retro:volume"),
+            });
             acc.DropDownItems.AddRange(new ToolStripItem[] {
                 Launcher("Calculator", Icons.Get("calc", false), "retro:calc"),
                 Launcher("Notepad", Icons.Get("notepad", false), "retro:notepad"),
                 Launcher("Paint", Icons.Get("paint", false), "retro:paint"),
                 Launcher("Screenshot", Icons.Get("image", false), "retro:snapshot"),
-                Launcher("Volume Control", Icons.Get("sound", false), "retro:volume"),
-                Launcher("Write", Icons.Get("write", false), "retro:write"),
+                Launcher("WordPad", Icons.Get("write", false), "retro:wordpad"),
             });
             var games = Folder("Games", "programs");
             games.DropDownItems.Add(Launcher("Mines", Icons.Get("mines", false), "retro:mines"));
@@ -242,13 +255,15 @@ namespace Retro95
                 Small("Task Manager", Icons.Get("app", false), delegate { Shell.Launch("taskmgr.exe", ""); }),
             });
             acc.DropDownItems.Insert(0, games);
-            acc.DropDownItems.Insert(1, sys);
-            acc.DropDownItems.Insert(2, new ToolStripSeparator());
+            acc.DropDownItems.Insert(1, media);
+            acc.DropDownItems.Insert(2, sys);
+            acc.DropDownItems.Insert(3, new ToolStripSeparator());
 
             AddEntries(root, ProgramsCache.Programs, acc);
             var apps = Folder("Windows Apps", "programs");
             Lazy(apps, FillStoreApps);
             root.DropDownItems.Insert(0, apps);
+            root.DropDownItems.Insert(0, mine);
             root.DropDownItems.Add(new ToolStripSeparator());
             root.DropDownItems.Add(Launcher("Internet Explorer", Icons.Get("globe", false), "retro:iexplore"));
             root.DropDownItems.Add(Small("MS-DOS Prompt", Icons.Get("dos", false), delegate { Shell.Launch("cmd.exe", ""); }));

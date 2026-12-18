@@ -173,20 +173,7 @@ namespace Retro95
             Prefs.Set("WelcomeAtStart", show.Checked);
         }
 
-        public static void HelpTopics(Form owner)
-        {
-            var f = Make("Help Topics: Retro95 Help", 520, 330);
-            var inner = f.Inner;
-            var list = new ListBox { Font = Look.UI, Location = new Point(inner.X + Look.P(10), inner.Y + Look.P(10)), Size = new Size(Look.P(150), Look.P(270)), IntegralHeight = false };
-            var text = new TextBox { Font = Look.UI, Multiline = true, ReadOnly = true, BackColor = Color.White, ScrollBars = ScrollBars.Vertical, Location = new Point(inner.X + Look.P(168), inner.Y + Look.P(10)), Size = new Size(inner.Width - Look.P(178), Look.P(270)) };
-            foreach (var t in tips) list.Items.Add(t[0]);
-            list.SelectedIndexChanged += delegate { if (list.SelectedIndex >= 0) text.Text = tips[list.SelectedIndex][1]; };
-            var close = new Button95("Close") { DialogResult = DialogResult.OK, Location = new Point(inner.Right - Look.P(85), inner.Bottom - Look.P(33)) };
-            f.Controls.AddRange(new Control[] { list, text, close });
-            f.AcceptButton = close; f.CancelButton = close;
-            list.SelectedIndex = 0;
-            Run(f, owner);
-        }
+        public static void HelpTopics(Form owner) { Help95.Show(owner); }
 
         // ---- Properties ----
         public static void Properties(Form owner, List<string> paths)
@@ -396,6 +383,7 @@ namespace Retro95
             add("DeskDocs", "Show My D&ocuments on the desktop", true, true);
             add("DeskInternet", "Show The &Internet on the desktop", true, true);
             add("Sound", "Play the start-up &sound", true, true);
+            add("LogonAtStart", "Show the 1995 \"Welcome to &Windows\" log-on box at start", false, Native.IsWindows);
             add("Gradient", "&Gradient title bars (the 1998 look)", false, true);
             add("ClassicAnimation", "1995 minimize and restore a&nimation", true, Native.IsWindows);
             add("OutlineDrag", "Move and size windows as an out&line, like 1995", true, Native.IsWindows);
@@ -461,7 +449,7 @@ namespace Retro95
             page3.Controls.Add(new Button95("&Check", delegate { check(); }) { Location = new Point(Look.P(93), Look.P(310)) });
             page3.Controls.Add(new Button95("&Import Icon Pack...", delegate
             {
-                using (var d = new OpenFileDialog { Title = "Import Icon Pack", Filter = "Icon packs (*.zip)|*.zip|All files (*.*)|*.*" })
+                using (var d = new OpenFile95 { Title = "Import Icon Pack", Filter = "Icon packs (*.zip)|*.zip|All files (*.*)|*.*" })
                 {
                     string guess = Classic.FindPack();
                     if (guess != null) { d.InitialDirectory = Path.GetDirectoryName(guess); d.FileName = Path.GetFileName(guess); }

@@ -277,7 +277,7 @@ namespace Retro95
             int clockW = Text95.Measure(clockText, Look.UI).Width + Look.P(10);
             bool peek = Prefs.Get("ReplaceTaskbar", true) && Native.IsWindows;
             bool controls = Native.IsWindows;
-            bool battery = controls && HasBattery;
+            bool battery = controls && HasBattery && Prefs.Get("TrayBattery", true);
             int step = Look.P(20);
             // the background programs' icons, as many as fit in a third of the bar
             shownIcons.Clear();

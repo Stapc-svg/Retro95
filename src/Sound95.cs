@@ -280,7 +280,7 @@ namespace Retro95
     internal class VolumePopup : Form
     {
         static VolumePopup open;
-        readonly TrackBar bar;
+        readonly Slider95 bar;
         readonly CheckBox mute;
         bool loading;
 
@@ -295,6 +295,7 @@ namespace Retro95
             open.FormClosed += delegate { open = null; };
             open.Show();
             open.Activate();
+            open.bar.Focus();
         }
         public static void CloseIt() { if (open != null && !open.IsDisposed) open.Close(); open = null; }
 
@@ -307,19 +308,19 @@ namespace Retro95
             BackColor = Look.Face;
             Font = Look.UI;
             DoubleBuffered = true;
-            Size = new System.Drawing.Size(Look.P(70), Look.P(150));
-            Controls.Add(new Label { Text = "Volume", Font = Look.UI, Location = new System.Drawing.Point(Look.P(4), Look.P(6)), Size = new System.Drawing.Size(Look.P(62), Look.P(14)), TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
-            bar = new TrackBar { Orientation = Orientation.Vertical, Minimum = 0, Maximum = 100, TickFrequency = 10, SmallChange = 2, LargeChange = 10, AutoSize = false, Location = new System.Drawing.Point(Look.P(19), Look.P(24)), Size = new System.Drawing.Size(Look.P(32), Look.P(96)) };
-            mute = new CheckBox { Text = "&Mute", Font = Look.UI, FlatStyle = FlatStyle.System, Location = new System.Drawing.Point(Look.P(10), Look.P(124)), AutoSize = true };
+            // the 1995 pop-up: "Volume", a triangle and a slider, and Mute
+            Size = new System.Drawing.Size(Look.P(74), Look.P(140));
+            Controls.Add(new Label { Text = "Volume", Font = Look.UI, Location = new System.Drawing.Point(Look.P(8), Look.P(8)), AutoSize = true });
+            bar = new Slider95 { Vertical = true, Reversed = true, Wedge = true, Ticks = TickSide.None, Minimum = 0, Maximum = 100, SmallChange = 2, LargeChange = 10,
+                Location = new System.Drawing.Point(Look.P(8), Look.P(26)), Size = new System.Drawing.Size(Look.P(56), Look.P(86)) };
+            mute = new CheckBox { Text = "&Mute", Font = Look.UI, FlatStyle = FlatStyle.System, Location = new System.Drawing.Point(Look.P(8), Look.P(116)), AutoSize = true };
             float v; bool m;
             loading = true;
             if (Audio.Get(out v, out m)) { bar.Value = Math.Max(0, Math.Min(100, (int)Math.Round(v * 100))); mute.Checked = m; }
             else { bar.Enabled = false; mute.Enabled = false; }
             loading = false;
-            // in Windows the slider's top is loud: TrackBar's top is its maximum, so this already reads the right way
-            bar.Scroll += delegate { if (!loading) Audio.SetVolume(bar.Value / 100f); };
-            bar.MouseUp += delegate { Sounds.VolumeDing(); };
-            bar.KeyUp += (s, e) => { if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down || e.KeyCode == Keys.PageUp || e.KeyCode == Keys.PageDown || e.KeyCode == Keys.Home || e.KeyCode == Keys.End) Sounds.VolumeDing(); };
+            bar.ValueChanged += delegate { if (!loading) Audio.SetVolume(bar.Value / 100f); };
+            bar.Released += delegate { Sounds.VolumeDing(); };
             mute.CheckedChanged += delegate { if (!loading) { Audio.SetMute(mute.Checked); if (!mute.Checked) Sounds.VolumeDing(); } };
             Controls.Add(bar); Controls.Add(mute);
             KeyPreview = true;
